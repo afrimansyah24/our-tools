@@ -115,6 +115,48 @@ else
 fi
 ok "Remote: $REMOTE_URL"
 
+# ---------- sinkronkan dengan remote dulu ----------
+# Mencegah push ditolak bila ada commit di GitHub yang belum ada di lokal
+# (mis. karena Anda mengedit file langsung lewat web GitHub).
+echo
+info "Memeriksa keselarasan dengan GitHub…"
+
+if timeout 25 git fetch origin >/dev/null 2>&1; then
+  BEHIND="$(git rev-list --count HEAD..origin/main 2>/dev/null || echo 0)"
+  AHEAD="$(git rev-list --count origin/main..HEAD 2>/dev/null || echo 0)"
+
+  if [ "$BEHIND" -gt 0 ]; then
+    warn "GitHub punya $BEHIND commit yang belum ada di folder Anda:"
+    git log HEAD..origin/main --oneline 2>/dev/null | sed 's/^/    /'
+    echo
+    info "Menggabungkan otomatis (rebase)…"
+
+    if git -c user.name="$GIT_NAME" -c user.email="$GIT_EMAIL" \
+         pull --rebase --autostash origin main >/dev/null 2>&1; then
+      ok "Berhasil digabungkan."
+      AHEAD="$(git rev-list --count origin/main..HEAD 2>/dev/null || echo 0)"
+    else
+      # rebase gagal (bentrok isi) → batalkan, coba merge biasa
+      git rebase --abort >/dev/null 2>&1 || true
+      warn "Rebase otomatis gagal (ada file yang bentrok)."
+      echo
+      printf "${HI}Perlu diselesaikan manual:${NC}\n"
+      printf "    git pull --no-rebase origin main\n"
+      printf "    # perbaiki file yang bertanda <<<<<<< lalu:\n"
+      printf "    git add -A && git commit\n"
+      printf "    bash push-github.sh\n"
+      echo
+      exit 1
+    fi
+  elif [ "$AHEAD" -eq 0 ]; then
+    ok "Sudah selaras dengan GitHub."
+  else
+    ok "Siap kirim $AHEAD commit baru."
+  fi
+else
+  warn "Tidak bisa menghubungi GitHub (offline?). Push akan dicoba langsung."
+fi
+
 # ---------- tangkap status sebelum stage ----------
 SEBELUM_COMMIT="$(git rev-list --count HEAD 2>/dev/null || echo 0)"
 
