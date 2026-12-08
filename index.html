@@ -116,11 +116,31 @@
       /* jaring pengaman bila load lambat */
       setTimeout(hide, 4000);
 
-      /* Daftarkan service worker */
+      /* Daftarkan service worker + tangani pembaruan */
       if ('serviceWorker' in navigator && navigator.serviceWorker &&
           typeof navigator.serviceWorker.register === 'function') {
         window.addEventListener('load', function () {
-          navigator.serviceWorker.register('sw.js').catch(function () { /* abaikan */ });
+          navigator.serviceWorker.register('sw.js').then(function (reg) {
+            /* Versi service worker baru terdeteksi → langsung aktifkan,
+               lalu muat ulang sekali supaya file terbaru dipakai. */
+            reg.addEventListener('updatefound', function () {
+              var baru = reg.installing;
+              if (!baru) return;
+              baru.addEventListener('statechange', function () {
+                if (baru.state === 'installed' && navigator.serviceWorker.controller) {
+                  baru.postMessage({ type: 'SKIP_WAITING' });
+                }
+              });
+            });
+          }).catch(function () { /* abaikan */ });
+
+          /* controller berganti = versi baru aktif → reload sekali */
+          var sudahReload = false;
+          navigator.serviceWorker.addEventListener('controllerchange', function () {
+            if (sudahReload) return;
+            sudahReload = true;
+            window.location.reload();
+          });
         });
       }
     })();

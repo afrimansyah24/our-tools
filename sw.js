@@ -3,12 +3,18 @@
  *  OUR TOOLS — Service Worker
  *  Strategi:
  *   · Shell aplikasi (HTML/CSS/JS/aset) → cache-first, diperbarui di latar
+ *   · config.js                        → SELALU jaringan (jangan di-cache!)
  *   · CDN (html5-qrcode, JsBarcode, font) → cache-first
  *   · API Apps Script (POST)             → selalu jaringan, tidak di-cache
+ *
+ *  PENTING: js/config.js sengaja TIDAK dimasukkan ke SHELL_FILES.
+ *  File itu berisi API_URL yang diubah saat deploy. Kalau di-cache,
+ *  browser akan terus memakai versi lama dan aplikasi melaporkan
+ *  "Backend belum tersambung" walau file di server sudah benar.
  * ============================================================================
  */
 
-var VERSION = 'ourtools-v1.0.0';
+var VERSION = 'ourtools-v1.0.1';
 var SHELL_CACHE = VERSION + '-shell';
 var CDN_CACHE = VERSION + '-cdn';
 
@@ -17,7 +23,6 @@ var SHELL_FILES = [
   './index.html',
   './manifest.webmanifest',
   './css/app.css',
-  './js/config.js',
   './js/api.js',
   './js/ui.js',
   './js/scanner.js',
@@ -32,6 +37,11 @@ var SHELL_FILES = [
   './assets/icon.svg',
   './assets/icon-192.png',
   './assets/icon-512.png'
+];
+
+/* File konfigurasi yang harus SELALU diambil dari jaringan. */
+var NO_CACHE = [
+  'js/config.js'
 ];
 
 var CDN_HOSTS = [
@@ -100,6 +110,19 @@ self.addEventListener('fetch', function (event) {
             return hit || Response.error();
           });
         });
+      })
+    );
+    return;
+  }
+
+  /* config.js: SELALU ambil dari jaringan, jangan pernah disajikan dari cache.
+     File ini berisi API_URL yang bisa berubah; kalau di-cache, aplikasi
+     akan terus melaporkan "Backend belum tersambung". */
+  if (NO_CACHE.some(function (f) { return url.pathname.indexOf(f) >= 0; })) {
+    event.respondWith(
+      fetch(req, { cache: 'no-store' }).catch(function () {
+        return new Response('window.APP_CONFIG = { API_URL: "" };',
+          { headers: { 'Content-Type': 'application/javascript' } });
       })
     );
     return;
