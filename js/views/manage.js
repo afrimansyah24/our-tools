@@ -282,6 +282,10 @@
       });
     }
 
+    /* Jaga-jaga bila backend lama mengirim sub-item tanpa penanda:
+       baris yang punya parentId tidak boleh tampil sebagai kartu. */
+    items = items.filter(function (a) { return !a.parentId; });
+
     if (!items.length) {
       var adaFilter = st.q || st.filter !== 'all';
       body.innerHTML = U.emptyState({
@@ -949,7 +953,7 @@
     U.$('[data-act="batal"]', h.root).addEventListener('click', function () { h.close(); });
 
     U.$('[data-act="simpan"]', h.root).addEventListener('click', function () {
-      simpanAlat(h, edit, existing, fotoData, subItems);
+      simpanAlat(h, edit, existing, fotoData, subItems, id);
     });
   }
 
@@ -1144,7 +1148,7 @@
     }).join('');
   }
 
-  function simpanAlat(h, edit, existing, fotoData, subItems) {
+  function simpanAlat(h, edit, existing, fotoData, subItems, id) {
     var nama = U.$('#alat-nama', h.root).value.trim();
     var deskripsi = U.$('#alat-deskripsi', h.root).value.trim();
     var kategori = U.$('#alat-kategori', h.root).value.trim();
@@ -1173,31 +1177,42 @@
       subItems: subItems.map(function (s) { return { id: s.id || '', nama: s.nama }; })
     };
 
-    if (edit && existing) payload.id = existing.id;
-    if (fotoData) { payload.foto = fotoData.dataUrl; payload.fotoMime = 'image/jpeg'; }
+    /* Cegah simpan ganda: klik beruntun atau Enter dua kali bisa membuat
+       dua baris alat kembar karena request pertama belum selesai. */
+    if (h._menyimpan) return;
+    h._menyimpan = true;
 
     var btn = U.$('[data-act="simpan"]', h.root);
     U.setBusy(btn, true, 'Menyimpan…');
 
+    /* Kirim SELALU id alat yang sedang diedit. Nilainya diambil dari
+       `existing` (hasil getTool) atau langsung dari `id` form — bukan dari
+       flag `edit` saja, karena `existing` baru terisi setelah getTool
+       selesai dan sempat bernilai null bila tombol diklik cepat. */
+    var idEdit = (existing && existing.id) ? existing.id : (id || '');
+    if (idEdit) payload.id = idEdit;
+
     API.saveTool(payload)
       .then(function (d) {
         U.setBusy(btn, false);
+        h._menyimpan = false;
         h.close();
         U.toast.success(
-          edit ? 'Data alat berhasil diperbarui.' :
+          idEdit ? 'Data alat berhasil diperbarui.' :
             'Alat baru tersimpan dengan nomor register ' + (d.tool ? d.tool.kodeRegister : '') + '.',
-          edit ? 'Tersimpan' : 'Alat Ditambahkan'
+          idEdit ? 'Tersimpan' : 'Alat Ditambahkan'
         );
         muatSemua();
         if (window.App) window.App.setOverdue(0);
 
         /* setelah tambah baru, tawarkan cetak barcode */
-        if (!edit && d.tool) {
+        if (!idEdit && d.tool) {
           setTimeout(function () { tawarkanCetak(d.tool); }, 400);
         }
       })
       .catch(function (err) {
         U.setBusy(btn, false);
+        h._menyimpan = false;
         U.toast.error(err.message || 'Gagal menyimpan alat.');
       });
   }
