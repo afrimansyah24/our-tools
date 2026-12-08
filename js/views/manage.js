@@ -41,10 +41,6 @@
           '<button type="button" class="btn btn-secondary" data-act="refresh">' +
             ICON('refresh', 18) + '<span>Perbarui</span>' +
           '</button>' +
-          '<button type="button" class="btn btn-danger-soft" data-act="hapus-semua" id="btn-hapus-semua" ' +
-            'title="Hapus seluruh data alat">' +
-            ICON('trash', 18) + '<span>Hapus Semua</span>' +
-          '</button>' +
           '<button type="button" class="btn btn-primary" data-act="tambah">' +
             ICON('plus', 18) + '<span>Tambah Alat</span>' +
           '</button>' +
@@ -60,13 +56,18 @@
         '<button type="button" class="tab" data-tab="monitor">' +
           'Monitoring Status' +
         '</button>' +
-        '<button type="button" class="tab" data-tab="employees">' +
-          'Database Karyawan <span class="tab-count" id="count-employees">0</span>' +
-        '</button>' +
         '<div class="chip-row" id="filter-row">' + chipFilter('all', 'Semua') +
           chipFilter('Available', 'Available') + chipFilter('Dipinjam', 'Dipinjam') +
           chipFilter('Overdue', 'Overdue') +
         '</div>' +
+      '</div>' +
+
+      /* Toolbar kontekstual — Hapus Semua hanya muncul di tab Database Peralatan */
+      '<div class="toolbar-row" id="toolbar-alat" hidden>' +
+        '<div class="toolbar-info" id="toolbar-alat-info"></div>' +
+        '<button type="button" class="btn btn-danger-soft btn-sm" data-act="hapus-semua">' +
+          ICON('trash', 16) + '<span>Hapus Semua Alat</span>' +
+        '</button>' +
       '</div>' +
 
       '<div id="tab-body">' + U.skeletonCards(8) + '</div>';
@@ -119,7 +120,6 @@
       var chip = e.target.closest('[data-filter]');
       if (chip) {
         var value = chip.dataset.filter;
-        if (st.tab === 'employees') return;
         st.filter = value;
         U.$$('[data-filter]', root).forEach(function (c) {
           c.classList.toggle('is-active', c.dataset.filter === value);
@@ -130,10 +130,7 @@
     });
 
     /* aksi tombol utama & kartu */
-    U.on(root, 'click', '[data-act="tambah"]', function () {
-      if (st.tab === 'employees') bukaFormKaryawan(null);
-      else bukaFormAlat(null);
-    });
+    U.on(root, 'click', '[data-act="tambah"]', function () { bukaFormAlat(null); });
 
     U.on(root, 'click', '[data-act="refresh"]', function () {
       muatSemua(true);
@@ -163,22 +160,7 @@
       kirimPengingatEmail(btn);
     });
 
-    U.on(root, 'click', '[data-act="emp-add"]', function () {
-      bukaFormKaryawan(null);
-    });
-
-    U.on(root, 'click', '[data-act="emp-edit"]', function (e, btn) {
-      bukaFormKaryawan(btn.dataset.id);
-    });
-
-    U.on(root, 'click', '[data-act="emp-delete"]', function (e, btn) {
-      hapusKaryawan(btn.dataset.id, btn.dataset.nama);
-    });
-
-    U.on(root, 'click', '[data-act="empty-add"]', function () {
-      if (st.tab === 'employees') bukaFormKaryawan(null);
-      else bukaFormAlat(null);
-    });
+    U.on(root, 'click', '[data-act="empty-add"]', function () { bukaFormAlat(null); });
   }
 
   function gantiTab(tab) {
@@ -191,15 +173,17 @@
     var filterRow = U.$('#filter-row');
     if (filterRow) filterRow.hidden = tab !== 'tools';
 
+    /* Toolbar Hapus Semua hanya untuk Database Peralatan */
+    var toolbar = U.$('#toolbar-alat');
+    if (toolbar) toolbar.hidden = tab !== 'tools';
+
     var tambahBtn = U.$('[data-act="tambah"]', st.root);
     if (tambahBtn) {
-      tambahBtn.innerHTML = ICON(tab === 'employees' ? 'person' : 'plus', 18) +
-        '<span>' + (tab === 'employees' ? 'Tambah Karyawan' : 'Tambah Alat') + '</span>';
+      tambahBtn.innerHTML = ICON('plus', 18) + '<span>Tambah Alat</span>';
     }
 
     if (tab === 'tools') renderTools();
-    else if (tab === 'monitor') renderMonitoring(st.loans);
-    else renderKaryawan();
+    else renderMonitoring(st.loans);
   }
 
   /* ======================================================================
@@ -229,13 +213,9 @@
         var ct = U.$('#count-tools');
         if (ct) ct.textContent = U.angka(st.stats.total || 0);
 
-        var ce = U.$('#count-employees');
-        if (ce) ce.textContent = U.angka(st.employees.length);
-
         /* --- isi tab yang sedang aktif --- */
-        if (st.tab === 'tools') renderTools();
-        else if (st.tab === 'monitor') renderMonitoring(st.loans);
-        else renderKaryawan();
+        if (st.tab === 'tools') { renderTools(); perbaruiToolbar(); }
+        else renderMonitoring(st.loans);
 
         if (manual) U.toast.success('Data berhasil dimuat ulang.');
       })
@@ -525,79 +505,6 @@
   }
 
   /* ======================================================================
-     RENDER: DATABASE KARYAWAN
-     ====================================================================== */
-  function renderKaryawan() {
-    var body = U.$('#tab-body');
-    if (!body || st.tab !== 'employees') return;
-
-    if (!st.employees.length) {
-      body.innerHTML = U.emptyState({
-        icon: 'people',
-        title: st.q ? 'Karyawan tidak ditemukan' : 'Belum ada karyawan terdaftar',
-        sub: st.q ? 'Coba kata kunci lain.' : 'Daftarkan karyawan agar data peminjam bisa terisi otomatis saat transaksi.',
-        actionHtml: st.q ? '' :
-          '<button type="button" class="btn btn-primary mt-sm" data-act="empty-add">' +
-            ICON('person', 18) + '<span>Tambah Karyawan</span></button>'
-      });
-      return;
-    }
-
-    var rows = st.employees.map(function (k) {
-      return '<tr>' +
-        '<td><div class="cell-title">' + U.esc(k.nama) + '</div>' +
-          '<div class="cell-sub mono">' + U.esc(k.badgeId) + '</div></td>' +
-        '<td><span class="tag">' + U.esc(k.perusahaan) + '</span></td>' +
-        '<td>' + U.esc(k.crew) + '</td>' +
-        '<td class="mono b-sm">' + U.esc(k.whatsapp) + '</td>' +
-        '<td class="b-sm">' + U.esc(k.email) + '</td>' +
-        '<td class="text-right"><div class="row-actions">' +
-          '<button type="button" class="btn btn-secondary btn-sm" data-act="emp-edit" ' +
-            'data-id="' + U.esc(k.id) + '" aria-label="Ubah ' + U.esc(k.nama) + '">' + ICON('edit', 15) + '</button>' +
-          '<button type="button" class="btn btn-danger-soft btn-sm" data-act="emp-delete" ' +
-            'data-id="' + U.esc(k.id) + '" data-nama="' + U.esc(k.nama) + '" ' +
-            'aria-label="Hapus ' + U.esc(k.nama) + '">' + ICON('trash', 15) + '</button>' +
-        '</div></td>' +
-      '</tr>';
-    }).join('');
-
-    var cards = st.employees.map(function (k) {
-      return '<div class="emp-card">' +
-        '<div class="emp-card-top">' +
-          '<div class="avatar">' + U.esc(U.inisial(k.nama)) + '</div>' +
-          '<div class="flex-1">' +
-            '<div class="emp-card-name">' + U.esc(k.nama) + '</div>' +
-            '<div class="emp-card-badge">' + U.esc(k.badgeId) + '</div>' +
-          '</div>' +
-          '<span class="tag">' + U.esc(k.perusahaan) + '</span>' +
-        '</div>' +
-        '<div class="emp-card-grid">' +
-          '<div><div class="k">Crew</div><div class="v">' + U.esc(k.crew) + '</div></div>' +
-          '<div><div class="k">WhatsApp</div><div class="v">' + U.esc(k.whatsapp) + '</div></div>' +
-          '<div style="grid-column:1/-1;"><div class="k">Email</div><div class="v">' + U.esc(k.email) + '</div></div>' +
-        '</div>' +
-        '<div class="row-actions" style="justify-content:flex-start;">' +
-          '<button type="button" class="btn btn-secondary btn-sm" data-act="emp-edit" ' +
-            'data-id="' + U.esc(k.id) + '">' + ICON('edit', 15) + '<span>Ubah</span></button>' +
-          '<button type="button" class="btn btn-danger-soft btn-sm" data-act="emp-delete" ' +
-            'data-id="' + U.esc(k.id) + '" data-nama="' + U.esc(k.nama) + '">' +
-            ICON('trash', 15) + '<span>Hapus</span></button>' +
-        '</div>' +
-      '</div>';
-    }).join('');
-
-    body.innerHTML =
-      '<div class="table-wrap">' +
-        '<div class="table-scroll"><table class="data">' +
-          '<thead><tr><th>Karyawan</th><th>Perusahaan</th><th>Crew</th>' +
-            '<th>WhatsApp</th><th>Email</th><th class="text-right">Aksi</th></tr></thead>' +
-          '<tbody>' + rows + '</tbody>' +
-        '</table></div>' +
-      '</div>' +
-      '<div class="emp-list">' + cards + '</div>';
-  }
-
-  /* ======================================================================
      MODAL: DETAIL ALAT & BARCODE
      ====================================================================== */
   function bukaDetailAlat(id) {
@@ -798,11 +705,14 @@
       var daftar = dipinjam.slice(0, 6).map(function (a) {
         return '• ' + a.nama + ' (' + a.kodeRegister + ')';
       }).join('\n');
-      pesan += '\n' + dipinjam.length + ' alat SEDANG DIPINJAM dan akan dilewati:\n' + daftar +
+
+      pesan += '\n' + dipinjam.length + ' alat sedang DIPINJAM dan peminjamannya ' +
+        'akan ikut ditutup otomatis:\n' + daftar +
         (dipinjam.length > 6 ? '\n• …dan ' + (dipinjam.length - 6) + ' lainnya' : '') + '\n';
     }
 
-    pesan += '\nTindakan ini tidak bisa dibatalkan. Riwayat transaksi lama tetap tersimpan.';
+    pesan += '\nTindakan ini tidak bisa dibatalkan.\n' +
+      'Riwayat transaksi yang sudah selesai tetap tersimpan di spreadsheet.';
 
     U.confirm({
       title: 'Hapus SEMUA alat?',
@@ -818,8 +728,9 @@
       /* konfirmasi kedua untuk tindakan paling berbahaya */
       U.confirm({
         title: 'Konfirmasi terakhir',
-        message: 'Ketik "Ya" pada dialog berikut hanya jika Anda benar-benar yakin. ' +
-          'Semua ' + total + ' unit alat akan hilang dari daftar.',
+        message: 'Semua ' + total + ' unit alat akan hilang dari daftar, dan ' +
+          dipinjam.length + ' peminjaman aktif akan ditutup.\n\n' +
+          'Klik "Ya, saya yakin" hanya jika Anda sudah punya cadangan data.',
         confirmText: 'Ya, saya yakin',
         cancelText: 'Batalkan',
         danger: true,
@@ -832,9 +743,9 @@
 
         API.deleteAllTools()
           .then(function (r) {
-            var msg = r.terhapus + ' unit berhasil dihapus.';
-            if (r.dilewati > 0) {
-              msg += ' ' + r.dilewati + ' unit dilewati karena sedang dipinjam.';
+            var msg = r.terhapus + ' unit alat dihapus.';
+            if (r.pinjamanDitutup > 0) {
+              msg += ' ' + r.pinjamanDitutup + ' peminjaman ditutup otomatis.';
             }
             U.toast.success(msg, 'Hapus Semua Selesai');
             muatSemua();
@@ -844,6 +755,28 @@
           });
       });
     });
+  }
+
+  /** Perbarui bilah toolbar di atas daftar alat. */
+  function perbaruiToolbar() {
+    var info = U.$('#toolbar-alat-info', st.root);
+    var toolbar = U.$('#toolbar-alat');
+    if (!toolbar) return;
+
+    toolbar.hidden = st.tab !== 'tools';
+
+    if (!info) return;
+
+    var total = (st.stats && st.stats.total) || 0;
+    var items = st.items.length;
+
+    if (!items) {
+      info.innerHTML = '<span class="muted">Belum ada alat terdaftar</span>';
+      return;
+    }
+
+    info.innerHTML = '<strong>' + U.angka(total) + '</strong> unit alat terdaftar' +
+      (total !== items ? ' <span class="muted">(' + items + ' item utama)</span>' : '');
   }
 
   /* ======================================================================
@@ -1224,163 +1157,18 @@
   }
 
   /* ======================================================================
-     MODAL: FORM KARYAWAN
-     ====================================================================== */
-  function bukaFormKaryawan(id) {
-    var edit = !!id;
-    var data = null;
-
-    if (edit) {
-      data = null;
-      for (var i = 0; i < st.employees.length; i++) {
-        if (st.employees[i].id === id) { data = st.employees[i]; break; }
-      }
-    }
-
-    var h = U.modal({
-      title: edit ? 'Ubah Data Karyawan' : 'Tambah Karyawan',
-      subtitle: 'Data ini dipakai untuk pengisian otomatis saat transaksi',
-      glyph: edit ? 'edit' : 'person',
-      size: '',
-      bodyHtml: formKaryawanHtml(data),
-      footerHtml:
-        '<button type="button" class="btn btn-secondary" data-act="batal">Batal</button>' +
-        '<button type="button" class="btn btn-primary" data-act="simpan">' +
-          ICON('save', 17) + '<span>' + (edit ? 'Simpan Perubahan' : 'Simpan Karyawan') + '</span></button>'
-    });
-
-    U.$('[data-act="batal"]', h.root).addEventListener('click', function () { h.close(); });
-
-    U.$('[data-act="simpan"]', h.root).addEventListener('click', function () {
-      var payload = {
-        nama: U.$('#kr-nama', h.root).value.trim(),
-        badgeId: U.$('#kr-badge', h.root).value.trim(),
-        whatsapp: U.$('#kr-wa', h.root).value.trim(),
-        email: U.$('#kr-email', h.root).value.trim(),
-        perusahaan: (U.$('input[name="kr-perusahaan"]:checked', h.root) || {}).value || '',
-        crew: (U.$('input[name="kr-crew"]:checked', h.root) || {}).value || ''
-      };
-      if (edit && data) payload.id = data.id;
-
-      if (!payload.nama) { U.toast.warning('Nama karyawan wajib diisi.'); U.$('#kr-nama', h.root).focus(); return; }
-      if (!payload.badgeId) { U.toast.warning('ID Badge wajib diisi.'); U.$('#kr-badge', h.root).focus(); return; }
-      if (!payload.whatsapp) { U.toast.warning('Nomor WhatsApp wajib diisi.'); U.$('#kr-wa', h.root).focus(); return; }
-      if (!payload.email || payload.email.indexOf('@') < 0) {
-        U.toast.warning('Email tidak valid.'); U.$('#kr-email', h.root).focus(); return;
-      }
-      if (!payload.perusahaan) { U.toast.warning('Pilih perusahaan.'); return; }
-      if (!payload.crew) { U.toast.warning('Pilih crew.'); return; }
-
-      var btn = U.$('[data-act="simpan"]', h.root);
-      U.setBusy(btn, true, 'Menyimpan…');
-
-      API.saveEmployee(payload)
-        .then(function () {
-          U.setBusy(btn, false);
-          h.close();
-          U.toast.success(edit ? 'Data karyawan diperbarui.' : payload.nama + ' berhasil ditambahkan.',
-            edit ? 'Tersimpan' : 'Karyawan Ditambahkan');
-          muatSemua();
-        })
-        .catch(function (err) {
-          U.setBusy(btn, false);
-          U.toast.error(err.message || 'Gagal menyimpan karyawan.');
-        });
-    });
-  }
-
-  function formKaryawanHtml(k) {
-    k = k || {};
-    var perusahaan = k.perusahaan || '';
-    var crew = k.crew || '';
-
-    function radioPerusahaan(v, label) {
-      return '<label class="radio-opt">' +
-        '<input type="radio" name="kr-perusahaan" value="' + v + '"' +
-          (perusahaan === v ? ' checked' : '') + '>' +
-        '<span class="radio-dot"></span><span>' + label + '</span></label>';
-    }
-
-    function radioCrew(v) {
-      return '<label class="radio-opt">' +
-        '<input type="radio" name="kr-crew" value="' + v + '"' + (crew === v ? ' checked' : '') + '>' +
-        '<span class="radio-dot"></span><span>' + v + '</span></label>';
-    }
-
-    return '' +
-      '<div class="field">' +
-        '<label class="field-label" for="kr-nama">Nama Karyawan <span class="req">*</span></label>' +
-        '<input class="input" id="kr-nama" type="text" placeholder="Nama lengkap" ' +
-          'value="' + U.esc(k.nama || '') + '" maxlength="80">' +
-      '</div>' +
-
-      '<div class="field">' +
-        '<label class="field-label" for="kr-badge">ID Badge <span class="req">*</span></label>' +
-        '<input class="input" id="kr-badge" type="text" placeholder="Contoh: EMP-1042" ' +
-          'value="' + U.esc(k.badgeId || '') + '" maxlength="30">' +
-        '<div class="input-note">Harus unik — dipakai untuk pencarian cepat saat peminjaman.</div>' +
-      '</div>' +
-
-      '<div class="field-row">' +
-        '<div class="field">' +
-          '<label class="field-label" for="kr-wa">Nomor WhatsApp <span class="req">*</span></label>' +
-          '<input class="input" id="kr-wa" type="tel" placeholder="+62 812-3456-7890" ' +
-            'value="' + U.esc(k.whatsapp || '') + '" maxlength="24">' +
-        '</div>' +
-        '<div class="field">' +
-          '<label class="field-label" for="kr-email">Email Pribadi <span class="req">*</span></label>' +
-          '<input class="input" id="kr-email" type="email" placeholder="nama@perusahaan.co.id" ' +
-            'value="' + U.esc(k.email || '') + '" maxlength="80">' +
-        '</div>' +
-      '</div>' +
-
-      '<div class="field">' +
-        '<label class="field-label">Nama Perusahaan <span class="req">*</span></label>' +
-        '<div class="radio-group">' + radioPerusahaan('PT AMIN', 'PT AMIN') +
-          radioPerusahaan('PT LIP', 'PT LIP') + '</div>' +
-      '</div>' +
-
-      '<div class="field">' +
-        '<label class="field-label">Crew <span class="req">*</span></label>' +
-        '<div class="radio-group">' + radioCrew('Crew A') + radioCrew('Crew B') + radioCrew('Crew C') + '</div>' +
-      '</div>' +
-
-      '<div class="input-note">Email dipakai untuk mengirim konfirmasi peminjaman dan pengingat pengembalian.</div>';
-  }
-
-  function hapusKaryawan(id, nama) {
-    U.confirm({
-      title: 'Hapus karyawan?',
-      message: 'Data "' + (nama || '') + '" akan dihapus permanen. Riwayat transaksi lama tetap tersimpan.',
-      confirmText: 'Ya, hapus',
-      danger: true,
-      glyph: 'trash',
-      tone: 'error'
-    }).then(function (ya) {
-      if (!ya) return;
-      API.deleteEmployee(id)
-        .then(function () {
-          U.toast.success('Karyawan dihapus.');
-          muatKaryawan();
-          muatJumlahKaryawan();
-        })
-        .catch(function (err) { U.toast.error(err.message); });
-    });
-  }
-
-  /* ======================================================================
      PENCARIAN GLOBAL (dipanggil dari topbar)
      ====================================================================== */
   function applyGlobalSearch(q) {
     st.q = q;
-    if (st.tab === 'employees') { st.tab = 'tools'; }
-    renderTools();
+    if (st.tab !== 'tools') gantiTab('tools');
+    else renderTools();
   }
 
   function searchNow(q) {
     st.q = q;
-    if (st.tab === 'employees') { st.tab = 'tools'; }
-    renderTools();
+    if (st.tab !== 'tools') gantiTab('tools');
+    else renderTools();
   }
 
   /* ======================================================================

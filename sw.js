@@ -34,6 +34,7 @@ var SHELL_FILES = [
   './js/views/borrow.js',
   './js/views/return.js',
   './js/views/labels.js',
+  './js/views/karyawan.js',
   './js/views/settings.js',
   './assets/icon.svg',
   './assets/icon-192.png',

@@ -220,18 +220,16 @@
         var tool = d.tool;
         if (st.scanner) st.scanner.flashSuccess(tool.kodeRegister);
 
-        if (tool.status === 'Available') {
-          pilihAlat(tool);
-        } else {
-          tampilkanGagalDipinjam(tool);
-        }
+        /* Selalu tampilkan popup konfirmasi dulu — baru masuk ke form
+           setelah pengguna menekan "Lanjutkan Peminjaman". */
+        tampilkanHasilScan(tool);
       })
       .catch(function (err) {
         U.setBusy(btn, false);
         if (st.scanner) st.scanner.flashError('Tidak dikenali');
 
         if (err.code === 'TOOL_NOT_FOUND') {
-          U.toast.error(err.message, 'Alat Tidak Ditemukan');
+          tampilkanHasilScan(null, kode);
         } else if (err.code === 'UNAUTHENTICATED' || err.code === 'SESSION_EXPIRED') {
           U.toast.error('Sesi berakhir. Silakan login kembali.');
           window.App.renderLogin();
@@ -239,6 +237,213 @@
           U.toast.error(err.message || 'Gagal mencari alat.');
         }
       });
+  }
+
+  /* ======================================================================
+     POPUP HASIL SCAN
+     ----------------------------------------------------------------------
+     Setelah barcode terbaca / nomor register dicari, SELALU muncul popup
+     lebih dulu:
+       · Available  → tombol "Lanjutkan Peminjaman" membuka form
+       · Tidak ada  → tombol "Kembali" ke pemindai
+       · Dipinjam   → info peminjam + tombol proses pengembalian
+     ====================================================================== */
+  function tampilkanHasilScan(tool, kodeDicari) {
+    /* --- alat tidak ditemukan --- */
+    if (!tool) {
+      U.modal({
+        title: 'Alat Tidak Ditemukan',
+        subtitle: 'Kode: ' + (kodeDicari || '—'),
+        glyph: 'search',
+        glyphTone: 'error',
+        size: 'narrow',
+        bodyHtml:
+          '<div class="modal-alert is-overdue mb-md">' + ICON('error', 18) +
+            '<div>Nomor register <strong>"' + U.esc(kodeDicari || '') + '"</strong> tidak ada ' +
+            'dalam database peralatan.</div>' +
+          '</div>' +
+          '<div class="scan-hint">' +
+            '<div class="scan-hint-row">' + ICON('info', 15) +
+              '<span>Periksa kembali stiker barcode — mungkin ada karakter yang salah baca.</span></div>' +
+            '<div class="scan-hint-row">' + ICON('inventory', 15) +
+              '<span>Alat mungkin belum didaftarkan di Database Peralatan.</span></div>' +
+          '</div>',
+        footerHtml:
+          '<button type="button" class="btn btn-primary btn-block" data-act="kembali">' +
+            ICON('arrow-back', 17) + '<span>Kembali ke Pemindai</span></button>',
+        onMount: function (body, api) {
+          U.$('[data-act="kembali"]', api.root).addEventListener('click', function () {
+            api.close();
+            fokusKode();
+          });
+        }
+      });
+      return;
+    }
+
+    var badge = U.badgeStatus(tool.status);
+    var tersedia = tool.status === 'Available';
+    var subs = tool.subItems || [];
+
+    var foto = tool.fotoUrl
+      ? '<img src="' + U.esc(tool.fotoUrl) + '" alt="' + U.esc(tool.nama) + '">'
+      : '<div class="tool-thumb-placeholder">' + ICON('tools', 26) + '</div>';
+
+    /* --- isi popup berbeda sesuai status --- */
+    var isi;
+
+    if (tersedia) {
+      isi =
+        '<div class="scan-title-row">' +
+          '<div class="scan-found-glyph">' + ICON('check-circle', 22) + '</div>' +
+          '<div>' +
+            '<div class="scan-found-label">Barang berhasil ditemukan</div>' +
+            '<div class="scan-found-sub">Siap dipinjamkan</div>' +
+          '</div>' +
+        '</div>' +
+
+        '<div class="picked-tool mb-md">' +
+          '<div class="picked-thumb">' + foto + '</div>' +
+          '<div class="picked-body">' +
+            '<div class="flex items-center gap-sm" style="margin-bottom:2px;">' +
+              '<span class="badge ' + badge.cls + '"><span class="dot"></span>' +
+                U.esc(badge.label) + '</span>' +
+              (tool.kategori ? '<span class="b-sm muted">' + U.esc(tool.kategori) + '</span>' : '') +
+            '</div>' +
+            '<div class="picked-name">' + U.esc(tool.nama) + '</div>' +
+            '<div class="picked-reg">Nomor Register: <strong>' +
+              U.esc(tool.kodeRegister) + '</strong></div>' +
+          '</div>' +
+        '</div>' +
+
+        (subs.length
+          ? '<div class="modal-alert is-info">' + ICON('info', 18) +
+              '<div>Alat ini berisi <strong>' + subs.length + ' sub-item</strong>: ' +
+              subs.map(function (s) { return U.esc(s.nama); }).join(', ') +
+              '. Anda bisa memilih meminjam seluruh paket di form berikutnya.</div></div>'
+          : '') +
+
+        (tool.lokasi
+          ? '<div class="scan-meta">' + ICON('location', 14) +
+              '<span>' + U.esc(tool.lokasi) + '</span></div>'
+          : '');
+    } else {
+      /* sedang dipinjam / overdue */
+      var loan = tool.loan || {};
+
+      isi =
+        '<div class="scan-title-row">' +
+          '<div class="scan-found-glyph is-warn">' + ICON('error', 22) + '</div>' +
+          '<div>' +
+            '<div class="scan-found-label">Barang ditemukan — tidak tersedia</div>' +
+            '<div class="scan-found-sub">Sedang ' +
+              (tool.status === 'Overdue' ? 'terlambat' : 'dipinjam') + '</div>' +
+          '</div>' +
+        '</div>' +
+
+        '<div class="picked-tool mb-md" style="background:var(--overdue-soft);' +
+          'border-color:var(--overdue-border);">' +
+          '<div class="picked-thumb">' + foto + '</div>' +
+          '<div class="picked-body">' +
+            '<div class="flex items-center gap-sm" style="margin-bottom:2px;">' +
+              '<span class="badge ' + badge.cls + '"><span class="dot"></span>' +
+                U.esc(badge.label) + '</span>' +
+            '</div>' +
+            '<div class="picked-name">' + U.esc(tool.nama) + '</div>' +
+            '<div class="picked-reg">Nomor Register: <strong>' +
+              U.esc(tool.kodeRegister) + '</strong></div>' +
+          '</div>' +
+        '</div>' +
+
+        '<div class="info-list">' +
+          '<div class="info-row"><span class="k">Nama Peminjam</span>' +
+            '<span class="v">' + U.esc(loan.namaPeminjam || '—') + '</span></div>' +
+          '<div class="info-row"><span class="k">ID Badge</span>' +
+            '<span class="v mono">' + U.esc(loan.badgeId || '—') + '</span></div>' +
+          '<div class="info-row"><span class="k">Perusahaan / Crew</span>' +
+            '<span class="v">' + U.esc((loan.perusahaan || '—') + ' · ' + (loan.crew || '—')) +
+            '</span></div>' +
+          '<div class="info-row"><span class="k">Tanggal Pinjam</span>' +
+            '<span class="v">' + U.esc(U.fmtTanggal(loan.tanggalPinjam)) + '</span></div>' +
+          '<div class="info-row"><span class="k">Estimasi Kembali</span>' +
+            '<span class="v" style="color:' + (loan.overdue ? 'var(--overdue-text)' : 'inherit') + '">' +
+              U.esc(U.fmtTanggal(loan.estimasiKembali)) +
+              (loan.overdue ? ' (terlambat ' + loan.hariTerlambat + ' hari)' : '') + '</span></div>' +
+        '</div>' +
+
+        '<div class="modal-alert is-warning mt-md">' + ICON('info', 18) +
+          '<div>Alat harus dikembalikan lebih dahulu sebelum bisa dipinjam lagi.</div>' +
+        '</div>';
+    }
+
+    var footer = tersedia
+      ? '<button type="button" class="btn btn-secondary" data-act="kembali">' +
+          ICON('arrow-back', 17) + '<span>Kembali</span></button>' +
+        '<button type="button" class="btn btn-primary" data-act="lanjut">' +
+          ICON('arrowRight', 17) + '<span>Lanjutkan Peminjaman</span></button>'
+      : '<button type="button" class="btn btn-secondary" data-act="kembali">' +
+          ICON('arrow-back', 17) + '<span>Kembali</span></button>' +
+        '<button type="button" class="btn btn-primary" data-act="ke-kembali">' +
+          ICON('return', 17) + '<span>Buka Pengembalian</span></button>';
+
+    U.modal({
+      title: tersedia ? 'Hasil Pindai Alat' : 'Alat Tidak Tersedia',
+      subtitle: tool.kodeRegister,
+      glyph: tersedia ? 'check-circle' : 'warning',
+      glyphTone: tersedia ? 'success' : 'error',
+      bodyHtml: isi,
+      footerHtml: footer,
+      onMount: function (body, api) {
+        /* tombol Kembali */
+        U.$('[data-act="kembali"]', api.root).addEventListener('click', function () {
+          api.close();
+          fokusKode();
+        });
+
+        /* lanjut ke form peminjaman */
+        var lanjut = U.$('[data-act="lanjut"]', api.root);
+        if (lanjut) {
+          lanjut.addEventListener('click', function () {
+            api.close();
+            pilihAlat(tool);
+            /* gulir ke form supaya terlihat langsung */
+            setTimeout(function () {
+              var form = U.$('#form-card', st.root);
+              if (form && typeof form.scrollIntoView === 'function') {
+                form.scrollIntoView({ behavior: 'smooth', block: 'start' });
+              }
+            }, 120);
+          });
+        }
+
+        /* atau ke menu pengembalian */
+        var keKembali = U.$('[data-act="ke-kembali"]', api.root);
+        if (keKembali) {
+          keKembali.addEventListener('click', function () {
+            api.close();
+            window.App.navigate('ret');
+          });
+        }
+
+        /* fokus tombol utama untuk pengguna keyboard */
+        setTimeout(function () {
+          var utama = U.$('.modal-foot .btn-primary', api.root);
+          if (utama) utama.focus();
+        }, 80);
+      }
+    });
+  }
+
+  /** Kembalikan fokus ke kolom kode supaya bisa langsung scan lagi. */
+  function fokusKode() {
+    var input = U.$('#kode-input', st.root);
+    if (input) {
+      input.value = '';
+      input.focus();
+    }
+    if (st.scanner && st.scanner.isRunning && st.scanner.isRunning()) {
+      st.scanner.setStatus('Memindai… arahkan ke barcode');
+    }
   }
 
   function pilihDariKandidat(kandidat) {
@@ -271,56 +476,6 @@
             U.$('#kode-input', st.root).value = kode;
             cariAlat(kode);
           });
-        });
-      }
-    });
-  }
-
-  function tampilkanGagalDipinjam(tool) {
-    var loan = tool.loan || {};
-    var overdue = loan.overdue;
-
-    U.modal({
-      title: 'Alat Sedang Dipinjam',
-      subtitle: 'Peminjaman tidak dapat diproses',
-      glyph: 'error',
-      glyphTone: 'error',
-      size: '',
-      bodyHtml:
-        '<div class="modal-alert is-overdue mb-md">' + ICON('error', 18) +
-          '<div><strong>' + U.esc(tool.nama) + '</strong> (' + U.esc(tool.kodeRegister) + ') ' +
-          'berstatus <strong>' + U.esc(tool.status) + '</strong> dan belum dikembalikan.</div>' +
-        '</div>' +
-
-        '<div class="info-list">' +
-          '<div class="info-row"><span class="k">Nama Peminjam</span>' +
-            '<span class="v">' + U.esc(loan.namaPeminjam || '—') + '</span></div>' +
-          '<div class="info-row"><span class="k">ID Badge</span>' +
-            '<span class="v mono">' + U.esc(loan.badgeId || '—') + '</span></div>' +
-          '<div class="info-row"><span class="k">Perusahaan / Crew</span>' +
-            '<span class="v">' + U.esc((loan.perusahaan || '—') + ' · ' + (loan.crew || '—')) + '</span></div>' +
-          '<div class="info-row"><span class="k">Tanggal Pinjam</span>' +
-            '<span class="v">' + U.esc(U.fmtTanggal(loan.tanggalPinjam)) + '</span></div>' +
-          '<div class="info-row"><span class="k">Estimasi Kembali</span>' +
-            '<span class="v" style="color:' + (overdue ? 'var(--overdue-text)' : 'inherit') + '">' +
-              U.esc(U.fmtTanggal(loan.estimasiKembali)) +
-              (overdue ? ' (terlambat ' + loan.hariTerlambat + ' hari)' : '') + '</span></div>' +
-          '<div class="info-row"><span class="k">Kontak</span>' +
-            '<span class="v b-sm">' + U.esc(loan.whatsapp || '—') + '<br>' + U.esc(loan.email || '') + '</span></div>' +
-        '</div>' +
-
-        '<div class="modal-alert is-info mt-md">' + ICON('info', 18) +
-          '<div>Proses peminjaman dihentikan. Untuk melanjutkan, alat harus dikembalikan lebih dahulu ' +
-          'melalui menu <strong>Pengembalian</strong>.</div>' +
-        '</div>',
-      footerHtml:
-        '<button type="button" class="btn btn-secondary" data-act="tutup">Tutup</button>' +
-        '<button type="button" class="btn btn-primary" data-act="ke-kembali">Buka Pengembalian</button>',
-      onMount: function (body, api) {
-        U.$('[data-act="tutup"]', api.root).addEventListener('click', function () { api.close(); });
-        U.$('[data-act="ke-kembali"]', api.root).addEventListener('click', function () {
-          api.close();
-          window.App.navigate('ret');
         });
       }
     });
@@ -609,7 +764,11 @@
             /* muat ulang detail alat untuk menampilkan peminjam aktif */
             API.lookupTool(st.tool.kodeRegister)
               .then(function (d) {
-                if (d.tool) tampilkanGagalDipinjam(d.tool);
+                if (d.tool) {
+                  st.tool = null;
+                  renderForm();
+                  tampilkanHasilScan(d.tool);
+                }
               })
               .catch(function () { U.toast.error(err.message); });
             return;

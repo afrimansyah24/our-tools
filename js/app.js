@@ -39,6 +39,13 @@
       nav: true,
       render: function (el) { return window.Views.Labels.render(el); }
     },
+    karyawan: {
+      hash: '#/karyawan',
+      label: 'Karyawan',
+      icon: 'people',
+      nav: true,
+      render: function (el) { return window.Views.Karyawan.render(el); }
+    },
     settings: {
       hash: '#/pengaturan',
       label: 'Pengaturan',
@@ -99,6 +106,8 @@
             navItem('manage') +
             navItem('borrow') +
             navItem('ret') +
+            navItem('karyawan') +
+            navItem('labels') +
             '<div class="nav-label" style="margin-top:1rem;">Sistem</div>' +
             navItem('settings') +
           '</nav>' +
@@ -151,6 +160,7 @@
         bottomItem('manage') +
         bottomItem('borrow') +
         bottomItem('ret') +
+        bottomItem('karyawan') +
       '</nav>' +
 
       '<button type="button" class="fab" data-act="quick-scan" aria-label="Scan barcode">' +
