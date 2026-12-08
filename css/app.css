@@ -1318,6 +1318,66 @@ input[type='date']::-webkit-calendar-picker-indicator:hover { opacity: 1; }
   box-shadow: 0 0 14px 2px rgba(96, 165, 250, 0.65);
   animation: scanline 2.4s ease-in-out infinite;
 }
+
+/* Kontrol kamera: lampu & zoom — sangat membantu di gudang minim cahaya */
+.scanner-tools {
+  position: absolute;
+  top: 0.625rem;
+  right: 0.625rem;
+  z-index: 3;
+  display: flex;
+  gap: 0.375rem;
+}
+.scanner-tool {
+  width: 38px;
+  height: 38px;
+  display: grid;
+  place-items: center;
+  border-radius: var(--r-full);
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  background: rgba(11, 18, 32, 0.62);
+  color: #fff;
+  font-size: 17px;
+  font-weight: 700;
+  line-height: 1;
+  cursor: pointer;
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+  transition: background 0.15s, transform 0.08s;
+}
+.scanner-tool:hover { background: rgba(37, 99, 235, 0.85); }
+.scanner-tool:active { transform: scale(0.94); }
+.scanner-tool.is-on {
+  background: var(--borrowed);
+  border-color: var(--borrowed-border);
+  color: #1f2937;
+}
+
+/* Tombol "Foto & Baca" — metode cadangan saat pindai langsung gagal */
+.scanner-snap {
+  position: absolute;
+  right: 0.625rem;
+  bottom: 3.25rem;
+  z-index: 3;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  height: 38px;
+  padding: 0 0.875rem;
+  border-radius: var(--r-full);
+  border: 1px solid rgba(255, 255, 255, 0.3);
+  background: rgba(37, 99, 235, 0.9);
+  color: #fff;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+  box-shadow: 0 6px 16px -6px rgba(0, 0, 0, 0.5);
+  transition: background 0.15s, transform 0.08s;
+}
+.scanner-snap:hover { background: var(--primary); }
+.scanner-snap:active { transform: scale(0.96); }
 @keyframes scanline {
   0%, 100% { transform: translateY(-46%); opacity: 0.5; }
   50% { transform: translateY(46%); opacity: 1; }

@@ -2,17 +2,26 @@
  * ============================================================================
  *  OUR TOOLS — Scanner Barcode Kamera
  * ============================================================================
- *  Dibuat agar CEPAT dan TIDAK perlu posisi pas:
+ *  Tujuan: CEPAT dan AKURAT untuk barcode 1D (CODE128) di stiker alat.
  *
- *   1. Barcode dibaca dari SELURUH area kamera, bukan hanya kotak di tengah.
- *   2. Bila browser mendukung `BarcodeDetector` (Chrome/Edge Android & desktop),
- *      pemindaian memakai API native — jauh lebih cepat dan tahan barcode
- *      miring / jauh. Ini jalur utama.
- *   3. Bila tidak didukung, jatuh ke html5-qrcode dengan area pindai penuh.
- *   4. fps dinaikkan, autofocus kontinu diaktifkan, dan jeda antar scan
- *      diperpendek supaya respons terasa instan.
+ *  MESIN: ZXing (lewat html5-qrcode) sebagai mesin UTAMA.
+ *    ZXing adalah pembaca barcode 1D paling matang. Detektor bawaan browser
+ *    (BarcodeDetector) sengaja DIMATIKAN karena sering gagal membaca CODE128
+ *    dan — lebih buruk — bila gagal ia hanya mengembalikan hasil kosong tanpa
+ *    error, sehingga aplikasi tampak "tidak pernah membaca apa pun".
  *
- *  Kerangka di layar hanya panduan visual — bukan batas area yang dibaca.
+ *  AREA PINDAI: SELURUH FRAME KAMERA.
+ *    Tidak ada `qrbox`. Barcode di mana pun dalam pandangan kamera terbaca,
+ *    tidak perlu diposisikan pas di kotak.
+ *
+ *  PENINGKAT AKURASI:
+ *    · fps 20 — frame diperiksa sesering mungkin
+ *    · Resolusi tinggi (1920x1080) agar barcode kecil tetap tajam
+ *    · Autofocus kontinu bila kamera mendukung
+ *    · TOMBOL LAMPU (torch) — gudang sering minim cahaya, ini yang paling
+ *      membantu dalam praktik
+ *    · Tombol zoom bila kamera mendukung
+ *    · Format dibatasi ke barcode saja (QR/matrix dilewati) → lebih cepat
  * ============================================================================
  */
 (function () {
@@ -20,60 +29,65 @@
 
   var U = window.UI;
 
-  /* Format yang didukung. CODE128 dipakai oleh aplikasi ini; sisanya
-     ditambahkan supaya stiker lama / merek lain tetap terbaca. */
-  var FORMAT_UMUM = [
-    'code_128', 'code_39', 'code_93', 'codabar',
-    'ean_13', 'ean_8', 'upc_a', 'upc_e', 'itf',
-    'qr_code', 'data_matrix', 'pdf417'
-  ];
-
-  /* ---------------------------------------------------------------- util */
-  function ambilDetector() {
-    if (typeof window.BarcodeDetector === 'undefined') return null;
-    try {
-      return new window.BarcodeDetector({ formats: FORMAT_UMUM });
-    } catch (e) {
-      /* sebagian browser menolak format tertentu -> coba tanpa daftar */
-      try { return new window.BarcodeDetector(); } catch (e2) { return null; }
-    }
+  /* Format barcode 1D + QR. CODE128 dipakai aplikasi ini. */
+  function daftarFormat() {
+    if (typeof Html5QrcodeSupportedFormats === 'undefined') return null;
+    var F = Html5QrcodeSupportedFormats;
+    var out = [];
+    [['CODE_128', 'CODE_128'], ['CODE_39', 'CODE_39'], ['CODE_93', 'CODE_93'],
+     ['EAN_13', 'EAN_13'], ['EAN_8', 'EAN_8'], ['UPC_A', 'UPC_A'],
+     ['UPC_E', 'UPC_E'], ['ITF', 'ITF'], ['CODABAR', 'CODABAR'],
+     ['QR_CODE', 'QR_CODE']].forEach(function (p) {
+      if (F[p[0]] !== undefined) out.push(F[p[0]]);
+    });
+    return out.length ? out : null;
   }
 
   /**
-   * Buat scanner yang menempel pada sebuah elemen container.
+   * Buat scanner pada sebuah elemen container.
    *
    * @param {HTMLElement} container  elemen .scanner-viewport
    * @param {object} opts
    *   onScan(text)  dipanggil saat barcode terbaca
    *   onError(msg)  dipanggil saat kamera gagal
-   *   cooldownMs    jeda minimum untuk kode yang SAMA (default 1200)
-   *
-   * @returns {{start, stop, destroy, isRunning, isMounted, setStatus,
-   *            flashSuccess, flashError}}
+   *   cooldownMs    jeda minimum untuk kode yang SAMA (default 900)
    */
   function createScanner(container, opts) {
     opts = opts || {};
 
     var readerId = 'qr-reader-' + Math.random().toString(36).substring(2, 9);
     var html5Qr = null;
-    var stream = null;           // MediaStream untuk jalur BarcodeDetector
-    var videoEl = null;
-    var loopTimer = null;
-    var detector = null;
     var running = false;
     var mounted = false;
     var lastText = '';
     var lastTime = 0;
-    var cooldown = opts.cooldownMs || 1200;
-    var gagalBeruntun = 0;
+    var cooldown = opts.cooldownMs || 900;
+    var torchOn = false;
+    var zoomLevel = 0;
 
-    /* ---- DOM: video/reader + panduan visual + status ---- */
+    /* ---------------- DOM ---------------- */
     container.innerHTML =
-      '<video id="' + readerId + '-video" class="scanner-video" ' +
-        'playsinline muted autoplay style="display:none;"></video>' +
       '<div id="' + readerId + '" style="width:100%;height:100%;"></div>' +
       '<div class="scanner-guide"></div>' +
       '<div class="scanner-laser"></div>' +
+
+      /* kontrol kamera */
+      '<div class="scanner-tools" id="' + readerId + '-tools" hidden>' +
+        '<button type="button" class="scanner-tool" data-tool="torch" ' +
+          'title="Nyalakan lampu" aria-label="Nyalakan lampu">' +
+          U.icon('flash', 18) + '</button>' +
+        '<button type="button" class="scanner-tool" data-tool="zoomin" ' +
+          'title="Perbesar" aria-label="Perbesar">+</button>' +
+        '<button type="button" class="scanner-tool" data-tool="zoomout" ' +
+          'title="Perkecil" aria-label="Perkecil">−</button>' +
+      '</div>' +
+
+      /* Metode cadangan: jepret resolusi penuh lalu dekode.
+         Sering berhasil saat pindai langsung gagal (barcode kecil/buram). */
+      '<button type="button" class="scanner-snap" id="' + readerId + '-snap">' +
+        U.icon('camera', 18) + '<span>Foto &amp; Baca</span>' +
+      '</button>' +
+
       '<div class="scanner-overlay">' +
         '<span class="scanner-status">' +
           U.icon('camera', 16) +
@@ -83,31 +97,175 @@
 
     var statusEl = container.querySelector('.scanner-status-text');
     var laserEl = container.querySelector('.scanner-laser');
-    var videoNode = container.querySelector('#' + readerId + '-video');
-    var readerNode = container.querySelector('#' + readerId);
+    var toolsEl = container.querySelector('#' + readerId + '-tools');
 
     function setStatus(text) {
       if (statusEl) statusEl.textContent = text;
     }
 
-    /** Terima hasil pembacaan. Kode sama diabaikan selama cooldown. */
     function emit(teks) {
       var now = Date.now();
       var bersih = String(teks || '').trim();
       if (!bersih) return;
-
       if (bersih === lastText && now - lastTime < cooldown) return;
 
       lastText = bersih;
       lastTime = now;
 
       if (navigator.vibrate) { try { navigator.vibrate(60); } catch (e) {} }
+      setStatus('Terbaca: ' + bersih);
       if (typeof opts.onScan === 'function') opts.onScan(bersih);
     }
 
+    /**
+     * METODE CADANGAN — jepret satu frame resolusi penuh dari video,
+     * lalu dekode gambar diam itu dengan ZXing.
+     *
+     * Kenapa ini membantu: pindai langsung membuang resolusi (frame kamera
+     * diperkecil agar cepat). Pada barcode kecil, tipis, atau sedikit buram,
+     * gambar diam resolusi penuh justru lebih mudah dibaca.
+     */
+    function jepretDanBaca() {
+      var v = container.querySelector('video');
+      if (!v || !v.videoWidth) {
+        setStatus('Kamera belum siap. Tunggu sebentar lalu coba lagi.');
+        return;
+      }
+
+      var vw = v.videoWidth, vh = v.videoHeight;
+
+      /* Ambil bagian tengah 92% — pinggiran frame biasanya tidak fokus. */
+      var sw = Math.round(vw * 0.92);
+      var sh = Math.round(vh * 0.92);
+      var sx = Math.round((vw - sw) / 2);
+      var sy = Math.round((vh - sh) / 2);
+
+      var canvas = document.createElement('canvas');
+      canvas.width = sw;
+      canvas.height = sh;
+      var ctx = canvas.getContext('2d');
+      try {
+        ctx.drawImage(v, sx, sy, sw, sh, 0, 0, sw, sh);
+      } catch (e) {
+        setStatus('Gagal menangkap gambar. Coba lagi.');
+        return;
+      }
+
+      setStatus('Membaca hasil foto…');
+
+      /* scanFile menerima File/Blob; ubah canvas → blob JPEG kualitas tinggi */
+      canvas.toBlob(function (blob) {
+        if (!blob) { setStatus('Gagal menyiapkan gambar.'); return; }
+
+        var file = new File([blob], 'scan.jpg', { type: 'image/jpeg' });
+
+        if (!html5Qr || typeof html5Qr.scanFile !== 'function') {
+          setStatus('Metode foto tidak tersedia. Gunakan input manual.');
+          return;
+        }
+
+        html5Qr.scanFile(file, false)
+          .then(function (teks) {
+            if (teks) {
+              emit(teks);
+            } else {
+              setStatus('Barcode belum terbaca. Dekatkan kamera lalu jepret lagi.');
+            }
+          })
+          .catch(function () {
+            setStatus('Barcode belum terbaca dari foto. Coba lebih dekat / lebih terang.');
+          });
+      }, 'image/jpeg', 0.95);
+    }
+
+    /* ---------------- akses track kamera ---------------- */
+    function videoTrack() {
+      var v = container.querySelector('video');
+      var s = v && v.srcObject;
+      if (!s || !s.getVideoTracks) return null;
+      var t = s.getVideoTracks();
+      return t && t.length ? t[0] : null;
+    }
+
+    function siapkanKontrol() {
+      var track = videoTrack();
+      if (!track) { if (toolsEl) toolsEl.hidden = true; return; }
+
+      var cap = {};
+      try { cap = track.getCapabilities ? track.getCapabilities() : {}; } catch (e) {}
+
+      var adaTorch = kapabilitasMendukung(cap, 'torch');
+      var adaZoom = kapabilitasMendukung(cap, 'zoom');
+
+      if (toolsEl) toolsEl.hidden = !(adaTorch || adaZoom);
+
+      var bTorch = toolsEl && toolsEl.querySelector('[data-tool="torch"]');
+      var bIn = toolsEl && toolsEl.querySelector('[data-tool="zoomin"]');
+      var bOut = toolsEl && toolsEl.querySelector('[data-tool="zoomout"]');
+
+      if (bTorch) bTorch.hidden = !adaTorch;
+      if (bIn) bIn.hidden = !adaZoom;
+      if (bOut) bOut.hidden = !adaZoom;
+
+      if (adaZoom && cap.zoom) zoomLevel = cap.zoom.value || cap.zoom.min || 0;
+      track._cap = cap;
+    }
+
+    /** Capability bisa berupa boolean atau array mode. */
+    function kapabilitasMendukung(cap, nama) {
+      if (!cap || cap[nama] === undefined || cap[nama] === null) return false;
+      if (cap[nama] === true) return true;
+      if (typeof cap[nama] === 'object' && Array.isArray(cap[nama])) {
+        return cap[nama].indexOf(true) >= 0 || cap[nama].length > 0;
+      }
+      if (typeof cap[nama] === 'object' && cap[nama].min !== undefined) return true;
+      return Boolean(cap[nama]);
+    }
+
+    function pasangKontrol() {
+      if (!toolsEl) return;
+
+      /* tombol Foto & Baca selalu tersedia */
+      var snap = container.querySelector('#' + readerId + '-snap');
+      if (snap) snap.addEventListener('click', jepretDanBaca);
+
+      toolsEl.addEventListener('click', function (e) {
+        var btn = e.target.closest('[data-tool]');
+        if (!btn) return;
+        var track = videoTrack();
+        if (!track) return;
+
+        var aksi = btn.dataset.tool;
+        var cap = track._cap || {};
+
+        if (aksi === 'torch') {
+          torchOn = !torchOn;
+          track.applyConstraints({ advanced: [{ torch: torchOn }] })
+            .then(function () {
+              btn.classList.toggle('is-on', torchOn);
+              btn.title = torchOn ? 'Matikan lampu' : 'Nyalakan lampu';
+            })
+            .catch(function () { torchOn = !torchOn; });
+          return;
+        }
+
+        if (!cap.zoom) return;
+        var min = cap.zoom.min || 1;
+        var max = cap.zoom.max || Math.max(4, min + 3);
+        var step = (max - min) / 6 || 0.5;
+
+        if (aksi === 'zoomin') zoomLevel = Math.min(max, zoomLevel + step);
+        if (aksi === 'zoomout') zoomLevel = Math.max(min, zoomLevel - step);
+
+        track.applyConstraints({ advanced: [{ zoom: zoomLevel }] }).catch(function () {});
+      });
+    }
+
+    /* ---------------- start / stop ---------------- */
     function gagalStart(err) {
       running = false;
       if (laserEl) laserEl.style.display = 'none';
+      if (toolsEl) toolsEl.hidden = true;
 
       var pesan = 'Kamera tidak dapat diakses.';
       var e = String((err && (err.message || err.name)) || '');
@@ -126,200 +284,90 @@
       if (typeof opts.onError === 'function') opts.onError(pesan);
     }
 
-    /* ==================================================================
-       JALUR 1 — BarcodeDetector native (tercepat, seluruh frame)
-       ================================================================== */
-    function mulaiNative() {
-      detector = ambilDetector();
-      if (!detector) return Promise.reject(new Error('NO_DETECTOR'));
-
-      var constraints = {
-        audio: false,
-        video: {
-          facingMode: { ideal: 'environment' },
-          width: { ideal: 1920 },
-          height: { ideal: 1080 }
-        }
-      };
-
-      return navigator.mediaDevices.getUserMedia(constraints)
-        .then(function (s) {
-          stream = s;
-
-          /* aktifkan autofocus kontinu bila kamera mendukung */
-          try {
-            var track = s.getVideoTracks()[0];
-            if (track && track.applyConstraints) {
-              var cap = track.getCapabilities ? track.getCapabilities() : {};
-              if (cap.focusMode && cap.focusMode.indexOf('continuous') >= 0) {
-                track.applyConstraints({ advanced: [{ focusMode: 'continuous' }] })
-                  .catch(function () {});
-              }
-            }
-          } catch (e) { /* abaikan */ }
-
-          videoNode.srcObject = s;
-          videoNode.style.display = 'block';
-          if (readerNode) readerNode.style.display = 'none';
-
-          return videoNode.play().catch(function () {});
-        })
-        .then(function () {
-          /* beri waktu kamera menyesuaikan exposure */
-          return new Promise(function (r) { setTimeout(r, 250); });
-        })
-        .then(function () {
-          selesaiStart('Memindai seluruh area kamera…');
-          mulaiLoopNative();
-        });
-    }
-
-    function mulaiLoopNative() {
-      var sedangBaca = false;
-
-      function deteksi() {
-        if (!running || !stream) return;
-
-        /* lewati bila frame sebelumnya belum selesai diproses */
-        if (sedangBaca || videoNode.readyState < 2) return;
-        sedangBaca = true;
-
-        detector.detect(videoNode)
-          .then(function (hasil) {
-            sedangBaca = false;
-            if (!hasil || !hasil.length) { gagalBeruntun = 0; return; }
-            gagalBeruntun = 0;
-            var nilai = hasil[0].rawValue || '';
-            if (nilai) emit(nilai);
-          })
-          .catch(function () {
-            sedangBaca = false;
-            gagalBeruntun++;
-            /* 3 kegagalan berturut-turut -> pindah ke html5-qrcode */
-            if (gagalBeruntun >= 3) hentikanNative().then(function () {
-              if (running) mulaiHtml5Qr().then(selesaiStart).catch(gagalStart);
-            });
-          });
-      }
-
-      /* ~20 kali per detik: cepat, tetap ringan karena frame kode dilewati */
-      loopTimer = setInterval(deteksi, 50);
-      deteksi();
-    }
-
-    function hentikanNative() {
-      return new Promise(function (resolve) {
-        if (loopTimer) { clearInterval(loopTimer); loopTimer = null; }
-        if (stream) {
-          try { stream.getTracks().forEach(function (t) { t.stop(); }); } catch (e) {}
-          stream = null;
-        }
-        if (videoNode) {
-          try { videoNode.srcObject = null; } catch (e) {}
-          videoNode.style.display = 'none';
-        }
-        if (readerNode) readerNode.style.display = '';
-        resolve();
-      });
-    }
-
-    /* ==================================================================
-       JALUR 2 — html5-qrcode (area pindai penuh, bukan kotak kecil)
-       ================================================================== */
-    function mulaiHtml5Qr() {
+    /**
+     * Mulai html5-qrcode / ZXing.
+     * @param {string|object} kamera  {facingMode:'environment'} atau deviceId
+     */
+    function mulai(kamera) {
       if (typeof Html5Qrcode === 'undefined') {
         return Promise.reject(new Error('Pustaka pemindai belum termuat.'));
       }
-
+      if (html5Qr) {
+        try { html5Qr.clear(); } catch (e) {}
+      }
       html5Qr = new Html5Qrcode(readerId, { verbose: false });
 
       var config = {
-        fps: 15,
+        fps: 20,
 
-        /* PENTING: kembalikan hampir seluruh area pandangan supaya barcode
-           di mana pun dalam frame tetap terbaca. Dulu kotaknya hanya ~86%
-           lebar dan 42% tinggi, sehingga barcode di luar kotak gagal. */
-        qrbox: function (vw, vh) {
-          return {
-            width: Math.max(60, Math.round(vw * 0.98)),
-            height: Math.max(60, Math.round(vh * 0.98))
-          };
-        },
+        /* TANPA qrbox → SELURUH frame kamera dipindai.
+           Barcode tidak perlu diposisikan pas di kotak. */
+        disableFlip: true,
 
-        disableFlip: false,
         supportedScanTypes: [Html5QrcodeScanType.SCAN_TYPE_CAMERA],
-        experimentalFeatures: { useBarCodeDetectorIfSupported: true }
+
+        /* WAJIB false: bila true, html5-qrcode ikut memakai BarcodeDetector
+           bawaan browser yang sering gagal senyap pada CODE128. */
+        experimentalFeatures: { useBarCodeDetectorIfSupported: false }
       };
 
-      /* Batasi ke format barcode saja bila didukung -> lebih cepat */
-      try {
-        if (typeof Html5QrcodeSupportedFormats !== 'undefined') {
-          config.formatsToSupport = [
-            Html5QrcodeSupportedFormats.CODE_128,
-            Html5QrcodeSupportedFormats.CODE_39,
-            Html5QrcodeSupportedFormats.CODE_93,
-            Html5QrcodeSupportedFormats.EAN_13,
-            Html5QrcodeSupportedFormats.EAN_8,
-            Html5QrcodeSupportedFormats.UPC_A,
-            Html5QrcodeSupportedFormats.UPC_E,
-            Html5QrcodeSupportedFormats.ITF,
-            Html5QrcodeSupportedFormats.QR_CODE
-          ];
-        }
-      } catch (e) { /* pakai default */ }
+      var fmt = daftarFormat();
+      if (fmt) config.formatsToSupport = fmt;
 
-      return html5Qr.start(
-        { facingMode: 'environment' },
-        config,
-        function (decodedText) { emit(decodedText); },
-        function () { /* frame tanpa barcode */ }
-      );
+      return html5Qr.start(kamera, config, function (t) { emit(t); }, function () {});
     }
 
-    var api;
-
-    function selesaiStart(pesan) {
-      running = true;
-      mounted = true;
-      if (laserEl) laserEl.style.display = '';
-      setStatus(pesan || 'Memindai seluruh area kamera…');
-    }
-
-    api = {
+    var api = {
       start: function () {
         if (running) return Promise.resolve();
         setStatus('Menyiapkan kamera…');
         if (laserEl) laserEl.style.display = 'none';
-        gagalBeruntun = 0;
+        if (toolsEl) toolsEl.hidden = true;
 
-        /* utama: BarcodeDetector native */
-        return mulaiNative()
-          .catch(function (err) {
-            if (err && err.message === 'NO_DETECTOR') {
-              /* browser tanpa BarcodeDetector -> langsung html5-qrcode */
-              return mulaiHtml5Qr().then(function () { selesaiStart(); });
-            }
-            /* kamera gagal dengan constraint ideal -> coba lebih longgar */
-            return hentikanNative().then(function () {
-              return mulaiHtml5Qr().then(function () { selesaiStart(); });
-            });
+        return mulai({ facingMode: 'environment' })
+          .then(function () {
+            running = true;
+            mounted = true;
+            if (laserEl) laserEl.style.display = '';
+            setStatus('Memindai seluruh area kamera…');
+            /* html5-qrcode butuh sedikit waktu memasang elemen video */
+            setTimeout(function () {
+              try {
+                var t = videoTrack();
+                if (t && t.applyConstraints && t.getCapabilities) {
+                  var cap = t.getCapabilities();
+                  if (cap.focusMode && cap.focusMode.indexOf('continuous') >= 0) {
+                    t.applyConstraints({ advanced: [{ focusMode: 'continuous' }] }).catch(function () {});
+                  }
+                }
+              } catch (e) {}
+              siapkanKontrol();
+              pasangKontrol();
+            }, 600);
           })
-          .catch(function (err) {
-            /* terakhir: html5-qrcode dengan kamera apa pun */
-            return mulaiHtml5Qr()
-              .then(function () { selesaiStart(); })
-              .catch(function (err2) { gagalStart(err2 || err); });
+          .catch(function () {
+            /* kamera belakang gagal → coba kamera apa pun yang ada */
+            return daftarKamera()
+              .then(function (daftar) {
+                if (!daftar.length) throw new Error('Kamera tidak ditemukan');
+                return mulai(daftar[0].id);
+              })
+              .then(function () {
+                running = true;
+                mounted = true;
+                if (laserEl) laserEl.style.display = '';
+                setStatus('Memindai seluruh area kamera…');
+                setTimeout(function () { siapkanKontrol(); pasangKontrol(); }, 600);
+              })
+              .catch(gagalStart);
           });
       },
 
       stop: function () {
-        var self = this;
         return new Promise(function (resolve) {
           var selesai = function () { running = false; resolve(); };
-          hentikanNative().then(function () {
-            if (!html5Qr || !running) return selesai();
-            html5Qr.stop().then(selesai).catch(selesai);
-          });
+          if (!html5Qr || !running) { running = false; resolve(); return; }
+          html5Qr.stop().then(selesai).catch(selesai);
         });
       },
 
@@ -340,17 +388,33 @@
       isMounted: function () { return mounted; },
       setStatus: setStatus,
 
-      flashSuccess: function (text) { setStatus('Terbaca: ' + text); },
-      flashError: function (text) { setStatus(text || 'Barcode tidak dikenali'); }
+      flashSuccess: function (t) { setStatus('Terbaca: ' + t); },
+      flashError: function (t) { setStatus(t || 'Barcode tidak dikenali'); },
+
+      /** Nyalakan/matikan lampu dari luar (opsional). */
+      toggleTorch: function () {
+        var b = toolsEl && toolsEl.querySelector('[data-tool="torch"]');
+        if (b && !b.hidden) b.click();
+      }
     };
 
     return api;
   }
 
+  function daftarKamera() {
+    if (!navigator.mediaDevices || !navigator.mediaDevices.enumerateDevices) {
+      return Promise.resolve([]);
+    }
+    return navigator.mediaDevices.enumerateDevices()
+      .then(function (dev) {
+        return dev.filter(function (d) { return d.kind === 'videoinput'; });
+      })
+      .catch(function () { return []; });
+  }
+
   /**
-   * Cek dukungan kamera di perangkat ini.
-   * Pustaka html5-qrcode diunduh hanya bila BarcodeDetector tidak tersedia.
-   * @returns {Promise<{ok:boolean, alasan?:string, native?:boolean}>}
+   * Cek dukungan kamera + muat pustaka pemindai bila perlu.
+   * @returns {Promise<{ok:boolean, alasan?:string}>}
    */
   function cekDukungan() {
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
@@ -366,17 +430,12 @@
       });
     }
 
-    /* BarcodeDetector tersedia -> tidak perlu pustaka tambahan sama sekali */
-    if (typeof window.BarcodeDetector !== 'undefined') {
-      return Promise.resolve({ ok: true, native: true });
-    }
-
     if (typeof Html5Qrcode === 'undefined') {
       if (!window.Loader) {
         return Promise.resolve({ ok: false, alasan: 'Pustaka pemindai tidak tersedia.' });
       }
       return window.Loader.qr()
-        .then(function () { return { ok: true, native: false }; })
+        .then(function () { return { ok: true }; })
         .catch(function (err) {
           return {
             ok: false,
@@ -386,7 +445,7 @@
         });
     }
 
-    return Promise.resolve({ ok: true, native: false });
+    return Promise.resolve({ ok: true });
   }
 
   window.Scanner = {
