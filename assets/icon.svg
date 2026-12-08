@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" role="img" aria-label="Ikon Our Tools">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#3b82f6"/>
+      <stop offset="1" stop-color="#004ac6"/>
+    </linearGradient>
+  </defs>
+  <rect width="512" height="512" rx="112" fill="url(#bg)"/>
+  <!-- grid / kotak alat -->
+  <g fill="none" stroke="#ffffff" stroke-width="26" stroke-linecap="round" stroke-linejoin="round">
+    <rect x="118" y="118" width="112" height="112" rx="20"/>
+    <rect x="282" y="118" width="112" height="112" rx="20"/>
+    <rect x="118" y="282" width="112" height="112" rx="20"/>
+  </g>
+  <!-- kunci inggris di kuadran kanan bawah -->
+  <g fill="none" stroke="#ffffff" stroke-width="26" stroke-linecap="round">
+    <path d="M300 330 l58 58"/>
+    <path d="M338 296 a44 44 0 1 0 44 44"/>
+  </g>
+</svg>

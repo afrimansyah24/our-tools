@@ -1,0 +1,22 @@
+# ---- OS ----
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# ---- Editor ----
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# ---- Dependensi & build (tidak dipakai di app ini, jaga-jaga) ----
+node_modules/
+dist/
+build/
+*.log
+npm-debug.log*
+
+# ---- Kredensial ----
+.env
+.env.local
+*.pem
