@@ -16,7 +16,7 @@
  */
 window.APP_CONFIG = {
   /* ---- WAJIB DIISI ---- */
-  API_URL: '',
+  API_URL: 'https://script.google.com/macros/s/AKfycbxoWqmMFYtRJRe6Vn0x9-dhLIKWz3bdfQH377NtLsZDubtNp5-g3evIT3sFURoLXULGTg/exec',
 
   /* ---- Identitas aplikasi ---- */
   APP_NAME: 'Our Tools',
