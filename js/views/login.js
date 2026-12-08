@@ -228,15 +228,6 @@
                 '<span>Masuk ke Portal</span>' + ICON('arrowRight', 18) +
               '</button>' +
             '</form>' +
-
-            '<div class="demo-box">' +
-              ICON('info', 18) +
-              '<div class="demo-box-text">' +
-                '<div class="demo-box-title">Akun Uji Coba (Demo)</div>' +
-                '<div class="demo-box-sub">Username: trial &nbsp;·&nbsp; Password: trial</div>' +
-              '</div>' +
-              '<button type="button" class="btn btn-secondary btn-sm" id="isi-demo">Isi Otomatis</button>' +
-            '</div>' +
           '</div>' +
 
         '</div>' +
@@ -261,14 +252,6 @@
       passwordEl.type = tampil ? 'text' : 'password';
       this.innerHTML = ICON(tampil ? 'eye-off' : 'eye', 18);
       this.setAttribute('aria-label', tampil ? 'Sembunyikan password' : 'Tampilkan password');
-    });
-
-    /* isi kredensial demo */
-    U.$('#isi-demo', root).addEventListener('click', function () {
-      usernameEl.value = 'trial';
-      passwordEl.value = 'trial';
-      hideError();
-      passwordEl.focus();
     });
 
     function hideError() {

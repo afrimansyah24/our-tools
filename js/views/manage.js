@@ -160,6 +160,10 @@
       kirimPengingatEmail(btn);
     });
 
+    U.on(root, 'click', '[data-act="lihat-bukti"]', function (e, btn) {
+      lihatBukti(btn.dataset);
+    });
+
     U.on(root, 'click', '[data-act="empty-add"]', function () { bukaFormAlat(null); });
   }
 
@@ -480,6 +484,22 @@
       '</div>' +
 
       '<div class="loan-item-actions">' +
+        /* Foto bukti pengambilan — hanya bila ada */
+        (l.fotoPinjamUrl
+          ? '<button type="button" class="contact-btn is-photo" data-act="lihat-bukti" ' +
+              'data-foto="' + U.esc(l.fotoPinjamUrl) + '" ' +
+              'data-nama="' + U.esc(l.namaPeminjam) + '" ' +
+              'data-alat="' + U.esc(l.namaAlat) + '" ' +
+              'data-reg="' + U.esc(l.kodeRegister) + '" ' +
+              'data-tanggal="' + U.esc(l.tanggalPinjam) + '" ' +
+              'title="Lihat foto bukti pengambilan" ' +
+              'aria-label="Lihat foto bukti pengambilan ' + U.esc(l.namaAlat) + '">' +
+              ICON('eye', 18) +
+            '</button>'
+          : '<span class="contact-btn is-photo is-off" ' +
+              'title="Foto bukti pengambilan tidak tersedia">' +
+              ICON('eye', 18) + '</span>') +
+
         (adaWa
           ? '<a class="contact-btn is-wa" href="https://wa.me/' + wa + '?text=' + pesanWa + '" ' +
               'target="_blank" rel="noopener noreferrer" ' +
@@ -815,6 +835,70 @@
           U.setBusy(btn, false);
           U.toast.error(err.message || 'Gagal mengirim email.');
         });
+    });
+  }
+
+  /* ======================================================================
+     FOTO BUKTI PENGAMBILAN
+     ====================================================================== */
+  function lihatBukti(data) {
+    var url = data.foto || '';
+    if (!url) {
+      U.toast.warning('Foto bukti tidak tersedia.');
+      return;
+    }
+
+    U.modal({
+      title: 'Bukti Pengambilan',
+      subtitle: (data.reg || '') + ' · ' + (data.alat || ''),
+      glyph: 'eye',
+      size: 'wide',
+      bodyHtml:
+        '<div class="bukti-viewer" id="bukti-viewer">' +
+          '<div class="bukti-loading"><span class="spinner"></span>' +
+            '<span>Memuat foto…</span></div>' +
+          '<img src="' + U.esc(url) + '" alt="Foto bukti pengambilan ' +
+            U.esc(data.alat || '') + '" class="bukti-img" hidden>' +
+        '</div>' +
+
+        '<div class="info-list mt-md">' +
+          '<div class="info-row"><span class="k">Peminjam</span>' +
+            '<span class="v">' + U.esc(data.nama || '—') + '</span></div>' +
+          '<div class="info-row"><span class="k">Alat</span>' +
+            '<span class="v">' + U.esc(data.alat || '—') + '</span></div>' +
+          '<div class="info-row"><span class="k">Nomor Register</span>' +
+            '<span class="v mono">' + U.esc(data.reg || '—') + '</span></div>' +
+          '<div class="info-row"><span class="k">Tanggal Pinjam</span>' +
+            '<span class="v">' + U.esc(U.fmtTanggal(data.tanggal)) + '</span></div>' +
+        '</div>',
+      footerHtml:
+        '<button type="button" class="btn btn-secondary" data-act="tutup">Tutup</button>' +
+        '<a class="btn btn-primary" href="' + U.esc(url) + '" target="_blank" ' +
+          'rel="noopener noreferrer">' +
+          ICON('external-link', 17) + '<span>Buka Ukuran Penuh</span></a>',
+      onMount: function (body, api) {
+        U.$('[data-act="tutup"]', api.root).addEventListener('click', function () { api.close(); });
+
+        /* sembunyikan indikator begitu foto termuat */
+        var img = U.$('.bukti-img', api.root);
+        var loading = U.$('.bukti-loading', api.root);
+
+        if (img) {
+          img.addEventListener('load', function () {
+            img.hidden = false;
+            if (loading) loading.hidden = true;
+          });
+
+          img.addEventListener('error', function () {
+            if (loading) {
+              loading.innerHTML = '<div class="modal-alert is-overdue" style="margin:0;">' +
+                ICON('error', 18) +
+                '<div>Foto tidak dapat dimuat. Kemungkinan file sudah dihapus dari Google Drive ' +
+                'atau aksesnya dibatasi.</div></div>';
+            }
+          });
+        }
+      }
     });
   }
 

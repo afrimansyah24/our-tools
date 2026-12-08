@@ -924,6 +924,39 @@ table { border-collapse: collapse; width: 100%; }
   border-color: var(--primary-border);
   color: var(--primary-deep);
 }
+.contact-btn.is-photo:hover {
+  background: var(--surface-container);
+  border-color: var(--outline-variant);
+  color: var(--on-surface);
+}
+
+/* Penampil foto bukti */
+.bukti-viewer {
+  position: relative;
+  display: grid;
+  place-items: center;
+  min-height: 220px;
+  max-height: 62vh;
+  background: #0b1220;
+  border-radius: var(--r-lg);
+  overflow: hidden;
+  border: 1px solid var(--border);
+}
+.bukti-img {
+  max-width: 100%;
+  max-height: 62vh;
+  object-fit: contain;
+  display: block;
+}
+.bukti-loading {
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
+  color: #94a3b8;
+  font-size: 13px;
+  padding: 2rem 1rem;
+  text-align: center;
+}
 .contact-btn.is-off,
 .contact-btn:disabled {
   opacity: 0.35;
@@ -1768,21 +1801,6 @@ table.data tbody tr:hover { background: #fafbff; }
 }
 .login-card-title { font-size: 22px; line-height: 30px; font-weight: 700; letter-spacing: -0.015em; }
 .login-card-sub { font-size: 13px; line-height: 20px; color: var(--muted); margin: 0.25rem 0 1.5rem; }
-
-.demo-box {
-  display: flex;
-  align-items: center;
-  gap: 0.75rem;
-  padding: 0.875rem 1rem;
-  border-radius: var(--r-md);
-  background: var(--surface-low);
-  border: 1px solid var(--border);
-  margin-top: 1.25rem;
-}
-.demo-box .icon { color: var(--primary-deep); flex: none; }
-.demo-box-text { flex: 1; min-width: 0; }
-.demo-box-title { font-size: 13px; font-weight: 600; color: var(--on-surface); }
-.demo-box-sub { font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
 
 .status-dot {
   display: inline-flex;
