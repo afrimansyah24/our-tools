@@ -192,6 +192,7 @@
 
   /**
    * Cek dukungan kamera di perangkat ini.
+   * Pustaka html5-qrcode diunduh dulu bila belum ada.
    * @returns {Promise<{ok:boolean, alasan?:string}>}
    */
   function cekDukungan() {
@@ -207,12 +208,23 @@
         alasan: 'Kamera hanya aktif di HTTPS. Gunakan input manual di bawah.'
       });
     }
+
+    /* unduh pustaka pemindai saat dibutuhkan */
     if (typeof Html5Qrcode === 'undefined') {
-      return Promise.resolve({
-        ok: false,
-        alasan: 'Pustaka pemindai gagal dimuat (mungkin offline). Gunakan input manual.'
-      });
+      if (!window.Loader) {
+        return Promise.resolve({ ok: false, alasan: 'Pustaka pemindai tidak tersedia.' });
+      }
+      return window.Loader.qr()
+        .then(function () { return { ok: true }; })
+        .catch(function (err) {
+          return {
+            ok: false,
+            alasan: (err && err.message ? err.message : 'Pustaka pemindai gagal dimuat') +
+              ' — gunakan input manual di bawah.'
+          };
+        });
     }
+
     return Promise.resolve({ ok: true });
   }
 

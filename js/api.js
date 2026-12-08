@@ -202,6 +202,7 @@
     getTool: function (id) { return call('getTool', { id: id }); },
     saveTool: function (data) { return call('saveTool', data, { timeout: 90000 }); },
     deleteTool: function (id) { return call('deleteTool', { id: id }); },
+    deleteAllTools: function () { return call('deleteAllTools', {}, { timeout: 90000 }); },
     lookupTool: function (kode) { return call('lookupTool', { kode: kode }); },
 
     /* karyawan */
@@ -222,7 +223,10 @@
     changePassword: function (lama, baru) {
       return call('changePassword', { passwordLama: lama, passwordBaru: baru });
     },
-    runReminders: function () { return call('runReminders', {}, { timeout: 120000 }); }
+    runReminders: function () { return call('runReminders', {}, { timeout: 120000 }); },
+    kirimPengingatSatu: function (id) {
+      return call('kirimPengingatSatu', { id: id }, { timeout: 60000 });
+    }
   };
 
   window.API = API;

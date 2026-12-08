@@ -41,6 +41,10 @@
           '<button type="button" class="btn btn-secondary" data-act="refresh">' +
             ICON('refresh', 18) + '<span>Perbarui</span>' +
           '</button>' +
+          '<button type="button" class="btn btn-danger-soft" data-act="hapus-semua" id="btn-hapus-semua" ' +
+            'title="Hapus seluruh data alat">' +
+            ICON('trash', 18) + '<span>Hapus Semua</span>' +
+          '</button>' +
           '<button type="button" class="btn btn-primary" data-act="tambah">' +
             ICON('plus', 18) + '<span>Tambah Alat</span>' +
           '</button>' +
@@ -120,7 +124,7 @@
         U.$$('[data-filter]', root).forEach(function (c) {
           c.classList.toggle('is-active', c.dataset.filter === value);
         });
-        muatTools();
+        renderTools();
         return;
       }
     });
@@ -143,6 +147,20 @@
 
     U.on(root, 'click', '[data-act="tool-edit"]', function (e, btn) {
       bukaFormAlat(btn.dataset.id);
+    });
+
+    U.on(root, 'click', '[data-act="tool-delete"]', function (e, btn) {
+      if (btn.disabled) {
+        U.toast.warning('Alat ini sedang dipinjam dan tidak bisa dihapus.');
+        return;
+      }
+      hapusAlat(btn.dataset.id, btn.dataset.nama, btn.dataset.reg);
+    });
+
+    U.on(root, 'click', '[data-act="hapus-semua"]', hapusSemuaAlat);
+
+    U.on(root, 'click', '[data-act="ingatkan-email"]', function (e, btn) {
+      kirimPengingatEmail(btn);
     });
 
     U.on(root, 'click', '[data-act="emp-add"]', function () {
@@ -179,40 +197,52 @@
         '<span>' + (tab === 'employees' ? 'Tambah Karyawan' : 'Tambah Alat') + '</span>';
     }
 
-    if (tab === 'tools') muatTools();
-    else if (tab === 'monitor') muatMonitoring();
-    else {
-      var body = U.$('#tab-body');
-      if (body) body.innerHTML = U.loadingBlock('Memuat data karyawan…');
-      muatKaryawan();
-    }
+    if (tab === 'tools') renderTools();
+    else if (tab === 'monitor') renderMonitoring(st.loans);
+    else renderKaryawan();
   }
 
   /* ======================================================================
      MUAT DATA
+     ----------------------------------------------------------------------
+     Cukup SATU request (dashboard) untuk mengisi keempat bagian sekaligus:
+     statistik, daftar alat, karyawan, dan pinjaman aktif.
+     Sebelumnya ada 4 request paralel ke Apps Script — tiap request
+     mengeksekusi ulang doGet/doPost sehingga terasa lambat.
      ====================================================================== */
   function muatSemua(manual) {
-    muatStatistik();
-    muatTools();
-    muatJumlahKaryawan();
-    if (manual) U.toast.success('Data berhasil dimuat ulang.');
-  }
+    st.loading = true;
 
-  function muatStatistik() {
     API.dashboard()
       .then(function (d) {
+        st.loading = false;
+
         st.stats = d.stats || {};
         st.items = d.items || [];
+        st.employees = d.employees || [];
+        st.loans = d.loans || [];
+
+        /* --- statistik --- */
         renderStatistik(st.stats);
         window.App.setOverdue(st.stats.overdue || 0);
 
-        var countTools = U.$('#count-tools');
-        if (countTools) countTools.textContent = U.angka(st.stats.total || 0);
+        var ct = U.$('#count-tools');
+        if (ct) ct.textContent = U.angka(st.stats.total || 0);
 
+        var ce = U.$('#count-employees');
+        if (ce) ce.textContent = U.angka(st.employees.length);
+
+        /* --- isi tab yang sedang aktif --- */
         if (st.tab === 'tools') renderTools();
-        if (st.tab === 'monitor') renderMonitoring(d.loans || []);
+        else if (st.tab === 'monitor') renderMonitoring(st.loans);
+        else renderKaryawan();
+
+        if (manual) U.toast.success('Data berhasil dimuat ulang.');
       })
-      .catch(handleError);
+      .catch(function (err) {
+        st.loading = false;
+        handleError(err);
+      });
   }
 
   function renderStatistik(s) {
@@ -237,58 +267,9 @@
     '</div>';
   }
 
+  /** Filter alat di sisi klien — tanpa memanggil server lagi. */
   function muatTools() {
-    st.loading = true;
-
-    API.listTools(st.q, st.filter === 'all' ? '' : st.filter)
-      .then(function (d) {
-        st.loading = false;
-        st.items = d.items || [];
-        st.stats = d.stats || st.stats;
-        renderStatistik(st.stats || {});
-
-        var countTools = U.$('#count-tools');
-        if (countTools) countTools.textContent = U.angka((st.stats && st.stats.total) || 0);
-
-        if (st.tab === 'tools') renderTools();
-      })
-      .catch(function (err) {
-        st.loading = false;
-        handleError(err);
-      });
-  }
-
-  function muatJumlahKaryawan() {
-    API.listEmployees('')
-      .then(function (d) {
-        st.employees = d.employees || [];
-        var c = U.$('#count-employees');
-        if (c) c.textContent = U.angka(st.employees.length);
-        if (st.tab === 'employees') renderKaryawan();
-      })
-      .catch(function () { /* diamkan, tidak kritis */ });
-  }
-
-  function muatKaryawan() {
-    API.listEmployees(st.q)
-      .then(function (d) {
-        st.employees = d.employees || [];
-        var c = U.$('#count-employees');
-        if (c) c.textContent = U.angka(st.employees.length);
-        renderKaryawan();
-      })
-      .catch(handleError);
-  }
-
-  function muatMonitoring() {
-    var body = U.$('#tab-body');
-    if (body) body.innerHTML = U.loadingBlock('Memuat status peminjaman…');
-
-    API.dashboard()
-      .then(function (d) {
-        renderMonitoring(d.loans || []);
-      })
-      .catch(handleError);
+    renderTools();
   }
 
   /* ======================================================================
@@ -298,21 +279,41 @@
     var body = U.$('#tab-body');
     if (!body || st.tab !== 'tools') return;
 
-    if (!st.items.length) {
+    /* Filter & pencarian dilakukan di sisi klien — instan, tanpa request. */
+    var items = st.items;
+
+    if (st.filter !== 'all') {
+      items = items.filter(function (a) { return a.status === st.filter; });
+    }
+
+    if (st.q) {
+      var q = st.q.toLowerCase();
+      items = items.filter(function (a) {
+        var teks = (a.nama + ' ' + a.kodeRegister + ' ' + (a.kategori || '')).toLowerCase();
+        if (teks.indexOf(q) >= 0) return true;
+        /* ikutkan bila salah satu sub-itemnya cocok */
+        return (a.subItems || []).some(function (s) {
+          return (s.nama + ' ' + s.kodeRegister).toLowerCase().indexOf(q) >= 0;
+        });
+      });
+    }
+
+    if (!items.length) {
+      var adaFilter = st.q || st.filter !== 'all';
       body.innerHTML = U.emptyState({
-        icon: st.q || st.filter !== 'all' ? 'search' : 'inventory',
-        title: st.q || st.filter !== 'all' ? 'Tidak ada alat yang cocok' : 'Belum ada alat terdaftar',
-        sub: st.q || st.filter !== 'all'
+        icon: adaFilter ? 'search' : 'inventory',
+        title: adaFilter ? 'Tidak ada alat yang cocok' : 'Belum ada alat terdaftar',
+        sub: adaFilter
           ? 'Coba ubah kata kunci pencarian atau filter status.'
           : 'Mulai dengan mendaftarkan peralatan pertama Anda, lalu cetak label barcode-nya.',
-        actionHtml: st.q || st.filter !== 'all' ? '' :
+        actionHtml: adaFilter ? '' :
           '<button type="button" class="btn btn-primary mt-sm" data-act="empty-add">' +
             ICON('plus', 18) + '<span>Tambah Alat Pertama</span></button>'
       });
       return;
     }
 
-    body.innerHTML = '<div class="tool-grid">' + st.items.map(kartuAlat).join('') + '</div>';
+    body.innerHTML = '<div class="tool-grid">' + items.map(kartuAlat).join('') + '</div>';
   }
 
   function kartuAlat(item) {
@@ -346,6 +347,9 @@
         ICON('tools', 34).replace(/"/g, '&quot;') + '</div>\'">'
       : '<div class="tool-thumb-placeholder">' + ICON('tools', 34) + '</div>';
 
+    /* Alat yang sedang dipinjam tidak boleh dihapus */
+    var bolehHapus = !item.transaksiAktifId;
+
     return '<article class="tool-card" data-id="' + U.esc(item.id) + '">' +
       '<div class="tool-thumb">' + foto +
         '<span class="tool-thumb-badge"><span class="badge ' + badge.cls + '">' +
@@ -358,10 +362,21 @@
         subInfo +
       '</div>' +
       '<div class="tool-foot">' +
-        '<button type="button" class="btn btn-secondary btn-sm" data-act="tool-detail" ' +
-          'data-id="' + U.esc(item.id) + '">' +
-          ICON('barcode', 16) + '<span>Detail &amp; Barcode</span>' +
-        '</button>' +
+        '<div class="tool-actions">' +
+          '<button type="button" class="btn btn-secondary btn-sm flex-1" data-act="tool-detail" ' +
+            'data-id="' + U.esc(item.id) + '" title="Detail & barcode">' +
+            ICON('barcode', 16) + '<span>Detail</span>' +
+          '</button>' +
+          '<button type="button" class="btn btn-secondary btn-sm" data-act="tool-edit" ' +
+            'data-id="' + U.esc(item.id) + '" title="Ubah data alat" ' +
+            'aria-label="Ubah ' + U.esc(item.nama) + '">' + ICON('edit', 16) + '</button>' +
+          '<button type="button" class="btn btn-danger-soft btn-sm" data-act="tool-delete" ' +
+            'data-id="' + U.esc(item.id) + '" data-nama="' + U.esc(item.nama) + '" ' +
+            'data-reg="' + U.esc(item.kodeRegister) + '" ' +
+            (bolehHapus ? '' : 'disabled ') +
+            'title="' + (bolehHapus ? 'Hapus alat' : 'Sedang dipinjam — tidak bisa dihapus') + '" ' +
+            'aria-label="Hapus ' + U.esc(item.nama) + '">' + ICON('trash', 16) + '</button>' +
+        '</div>' +
       '</div>' +
     '</article>';
   }
@@ -449,16 +464,62 @@
       ? '<span class="badge badge-overdue"><span class="dot"></span>Terlambat ' + l.hariTerlambat + ' hari</span>'
       : '<span class="badge badge-borrowed"><span class="dot"></span>Dipinjam</span>';
 
-    return '<div class="loan-item" style="cursor:default;">' +
+    /* Nomor WA dinormalkan ke format internasional tanpa tanda baca */
+    var wa = String(l.whatsapp || '').replace(/[^0-9]/g, '');
+    if (wa.indexOf('0') === 0) wa = '62' + wa.substring(1);
+
+    var pesanWa = encodeURIComponent(
+      'Halo ' + (l.namaPeminjam || '') + ', ' +
+      'pengingat peminjaman *' + (l.namaAlat || '') + '* (' + (l.kodeRegister || '') + ') ' +
+      'dengan estimasi pengembalian ' + U.fmtTanggal(l.estimasiKembali) + '. ' +
+      (l.overdue
+        ? 'Alat ini sudah TERLAMBAT ' + l.hariTerlambat + ' hari. Mohon segera dikembalikan ke gudang. '
+        : 'Mohon disiapkan pengembaliannya. ') +
+      'Terima kasih.'
+    );
+
+    var adaWa = wa.length >= 8;
+    var adaEmail = !!l.email;
+
+    return '<div class="loan-item" style="cursor:default;align-items:flex-start;">' +
       '<div class="loan-item-body">' +
         '<div class="loan-item-top">' +
           '<span class="loan-item-reg">' + U.esc(l.kodeRegister) + '</span>' + badge +
         '</div>' +
         '<div class="loan-item-name">' + U.esc(l.namaAlat) + '</div>' +
-        '<div class="loan-item-sub">' + U.esc(l.namaPeminjam) + ' · ' +
+        '<div class="loan-item-sub">' + U.esc(l.namaPeminjam) + ' (' + U.esc(l.badgeId || '—') + ') · ' +
           U.esc(l.perusahaan) + ' · ' + U.esc(l.crew) + '</div>' +
         '<div class="loan-item-sub">Pinjam ' + U.esc(U.fmtTanggal(l.tanggalPinjam)) +
           ' · Kembali ' + U.esc(U.fmtTanggal(l.estimasiKembali)) + '</div>' +
+        '<div class="loan-item-contact">' +
+          '<span class="loan-item-contact-item">' + ICON('whatsapp', 13) +
+            U.esc(l.whatsapp || '—') + '</span>' +
+          '<span class="loan-item-contact-item">' + ICON('email', 13) +
+            U.esc(l.email || '—') + '</span>' +
+        '</div>' +
+      '</div>' +
+
+      '<div class="loan-item-actions">' +
+        (adaWa
+          ? '<a class="contact-btn is-wa" href="https://wa.me/' + wa + '?text=' + pesanWa + '" ' +
+              'target="_blank" rel="noopener noreferrer" ' +
+              'title="Chat WhatsApp ' + U.esc(l.namaPeminjam) + '" ' +
+              'aria-label="Chat WhatsApp ' + U.esc(l.namaPeminjam) + '">' +
+              ICON('whatsapp', 18) +
+            '</a>'
+          : '<span class="contact-btn is-wa is-off" title="Nomor WhatsApp belum diisi">' +
+              ICON('whatsapp', 18) + '</span>') +
+
+        (adaEmail
+          ? '<button type="button" class="contact-btn is-email" data-act="ingatkan-email" ' +
+              'data-id="' + U.esc(l.id) + '" data-nama="' + U.esc(l.namaPeminjam) + '" ' +
+              'data-email="' + U.esc(l.email) + '" ' +
+              'title="Kirim email pengingat ke ' + U.esc(l.email) + '" ' +
+              'aria-label="Kirim email pengingat ke ' + U.esc(l.namaPeminjam) + '">' +
+              ICON('email', 18) +
+            '</button>'
+          : '<span class="contact-btn is-email is-off" title="Email belum diisi">' +
+              ICON('email', 18) + '</span>') +
       '</div>' +
     '</div>';
   }
@@ -668,6 +729,159 @@
     U.$('[data-act="ubah"]', foot).addEventListener('click', function () {
       h.close();
       bukaFormAlat(t.id);
+    });
+  }
+
+  /* ======================================================================
+     HAPUS ALAT — selalu dengan konfirmasi
+     ====================================================================== */
+  function hapusAlat(id, nama, kode) {
+    var tool = null;
+    for (var i = 0; i < st.items.length; i++) {
+      if (st.items[i].id === id) { tool = st.items[i]; break; }
+    }
+
+    var subItems = (tool && tool.subItems) ? tool.subItems : [];
+    var jumlahSub = subItems.length;
+
+    var pesan = 'Alat "' + (nama || '') + '" (' + (kode || '') + ') akan dihapus permanen.';
+
+    if (jumlahSub > 0) {
+      var namaSub = subItems.slice(0, 6).map(function (s) { return '• ' + s.nama; }).join('\n');
+      pesan += '\n\nSub-item berikut ikut terhapus (' + jumlahSub + ' unit):\n' + namaSub +
+        (jumlahSub > 6 ? '\n• …dan ' + (jumlahSub - 6) + ' lainnya' : '');
+    }
+
+    pesan += '\n\nRiwayat transaksi lama tetap tersimpan di spreadsheet.';
+
+    U.confirm({
+      title: 'Hapus alat ini?',
+      message: pesan,
+      confirmText: 'Ya, hapus',
+      cancelText: 'Batal',
+      danger: true,
+      glyph: 'trash',
+      tone: 'error'
+    }).then(function (ya) {
+      if (!ya) return;
+
+      U.toast.info('Menghapus…', 'Mohon tunggu');
+
+      API.deleteTool(id)
+        .then(function () {
+          U.toast.success('"' + (nama || 'alat') + '" berhasil dihapus.', 'Alat Dihapus');
+          muatSemua();
+        })
+        .catch(function (err) {
+          if (err.code === 'ALAT_DIPINJAM') {
+            U.toast.error('Alat sedang dipinjam. Proses pengembalian dulu sebelum menghapus.');
+          } else {
+            U.toast.error(err.message || 'Gagal menghapus alat.');
+          }
+        });
+    });
+  }
+
+  function hapusSemuaAlat() {
+    if (!st.items.length) {
+      U.toast.warning('Belum ada alat untuk dihapus.');
+      return;
+    }
+
+    var total = st.stats && st.stats.total ? st.stats.total : st.items.length;
+    var dipinjam = st.items.filter(function (a) { return a.transaksiAktifId; });
+
+    var pesan = 'SELURUH data peralatan akan dihapus permanen — ' + total + ' unit ' +
+      'termasuk semua sub-item.\n';
+
+    if (dipinjam.length) {
+      var daftar = dipinjam.slice(0, 6).map(function (a) {
+        return '• ' + a.nama + ' (' + a.kodeRegister + ')';
+      }).join('\n');
+      pesan += '\n' + dipinjam.length + ' alat SEDANG DIPINJAM dan akan dilewati:\n' + daftar +
+        (dipinjam.length > 6 ? '\n• …dan ' + (dipinjam.length - 6) + ' lainnya' : '') + '\n';
+    }
+
+    pesan += '\nTindakan ini tidak bisa dibatalkan. Riwayat transaksi lama tetap tersimpan.';
+
+    U.confirm({
+      title: 'Hapus SEMUA alat?',
+      message: pesan,
+      confirmText: 'Ya, hapus semua',
+      cancelText: 'Batal',
+      danger: true,
+      glyph: 'warning',
+      tone: 'error'
+    }).then(function (ya) {
+      if (!ya) return;
+
+      /* konfirmasi kedua untuk tindakan paling berbahaya */
+      U.confirm({
+        title: 'Konfirmasi terakhir',
+        message: 'Ketik "Ya" pada dialog berikut hanya jika Anda benar-benar yakin. ' +
+          'Semua ' + total + ' unit alat akan hilang dari daftar.',
+        confirmText: 'Ya, saya yakin',
+        cancelText: 'Batalkan',
+        danger: true,
+        glyph: 'error',
+        tone: 'error'
+      }).then(function (yakin) {
+        if (!yakin) return;
+
+        U.toast.info('Menghapus semua alat…', 'Mohon tunggu');
+
+        API.deleteAllTools()
+          .then(function (r) {
+            var msg = r.terhapus + ' unit berhasil dihapus.';
+            if (r.dilewati > 0) {
+              msg += ' ' + r.dilewati + ' unit dilewati karena sedang dipinjam.';
+            }
+            U.toast.success(msg, 'Hapus Semua Selesai');
+            muatSemua();
+          })
+          .catch(function (err) {
+            U.toast.error(err.message || 'Gagal menghapus semua alat.');
+          });
+      });
+    });
+  }
+
+  /* ======================================================================
+     EMAIL PENGINGAT — dari tombol email di Monitoring Status
+     ====================================================================== */
+  function kirimPengingatEmail(btn) {
+    var id = btn.dataset.id;
+    var nama = btn.dataset.nama;
+    var email = btn.dataset.email;
+
+    U.confirm({
+      title: 'Kirim email pengingat?',
+      message: 'Email pengingat akan dikirim ke ' + nama + ' (' + email + ') ' +
+        'berisi detail peminjaman dan batas waktu pengembalian.',
+      confirmText: 'Ya, kirim email',
+      cancelText: 'Batal',
+      glyph: 'email',
+      tone: 'warning'
+    }).then(function (ya) {
+      if (!ya) return;
+
+      U.setBusy(btn, true, '');
+
+      API.kirimPengingatSatu(id)
+        .then(function (r) {
+          U.setBusy(btn, false);
+
+          var detail = r.overdue
+            ? 'Pengingat keterlambatan (' + r.hariTerlambat + ' hari) terkirim.'
+            : 'Pengingat batas waktu terkirim.';
+
+          U.toast.success(detail + ' Tujuan: ' + r.email, 'Email Terkirim');
+          muatSemua();
+        })
+        .catch(function (err) {
+          U.setBusy(btn, false);
+          U.toast.error(err.message || 'Gagal mengirim email.');
+        });
     });
   }
 
@@ -959,7 +1173,6 @@
         );
         muatSemua();
         if (window.App) window.App.setOverdue(0);
-        muatStatistik();
 
         /* setelah tambah baru, tawarkan cetak barcode */
         if (!edit && d.tool) {
@@ -1067,8 +1280,7 @@
           h.close();
           U.toast.success(edit ? 'Data karyawan diperbarui.' : payload.nama + ' berhasil ditambahkan.',
             edit ? 'Tersimpan' : 'Karyawan Ditambahkan');
-          muatKaryawan();
-          muatJumlahKaryawan();
+          muatSemua();
         })
         .catch(function (err) {
           U.setBusy(btn, false);
@@ -1161,14 +1373,14 @@
      ====================================================================== */
   function applyGlobalSearch(q) {
     st.q = q;
-    if (st.tab === 'employees') muatKaryawan();
-    else { st.tab = 'tools'; muatTools(); }
+    if (st.tab === 'employees') { st.tab = 'tools'; }
+    renderTools();
   }
 
   function searchNow(q) {
     st.q = q;
-    if (st.tab === 'employees') muatKaryawan();
-    else muatTools();
+    if (st.tab === 'employees') { st.tab = 'tools'; }
+    renderTools();
   }
 
   /* ======================================================================

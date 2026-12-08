@@ -14,7 +14,7 @@
  * ============================================================================
  */
 
-var VERSION = 'ourtools-v1.0.1';
+var VERSION = 'ourtools-v1.1.0';
 var SHELL_CACHE = VERSION + '-shell';
 var CDN_CACHE = VERSION + '-cdn';
 
@@ -23,6 +23,7 @@ var SHELL_FILES = [
   './index.html',
   './manifest.webmanifest',
   './css/app.css',
+  './js/loader.js',
   './js/api.js',
   './js/ui.js',
   './js/scanner.js',

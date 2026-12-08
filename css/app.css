@@ -862,7 +862,75 @@ table { border-collapse: collapse; width: 100%; }
   padding: 0 1rem 1rem;
   margin-top: auto;
 }
-.tool-foot .btn { width: 100%; }
+
+.tool-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.375rem;
+}
+.tool-actions .btn { min-width: 36px; }
+.tool-actions .flex-1 { flex: 1; justify-content: center; }
+.tool-actions .btn:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+/* Kontak peminjam + tombol aksi cepat */
+.loan-item-contact {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.375rem 0.875rem;
+  margin-top: 0.375rem;
+}
+.loan-item-contact-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  font-size: 12px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+.loan-item-contact-item .icon { flex: none; color: var(--muted-soft); }
+
+.loan-item-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 0.375rem;
+  flex: none;
+  align-self: center;
+}
+
+.contact-btn {
+  width: 38px;
+  height: 38px;
+  display: grid;
+  place-items: center;
+  border-radius: var(--r-md);
+  border: 1px solid var(--border);
+  background: #fff;
+  color: var(--muted);
+  text-decoration: none;
+  transition: background 0.15s, border-color 0.15s, color 0.15s, transform 0.06s;
+}
+.contact-btn:hover { text-decoration: none; transform: translateY(-1px); }
+.contact-btn:active { transform: translateY(0); }
+.contact-btn.is-wa:hover {
+  background: #dcfce7;
+  border-color: #86efac;
+  color: #15803d;
+}
+.contact-btn.is-email:hover {
+  background: var(--primary-soft);
+  border-color: var(--primary-border);
+  color: var(--primary-deep);
+}
+.contact-btn.is-off,
+.contact-btn:disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
+  transform: none;
+}
+.contact-btn.is-off:hover { background: #fff; border-color: var(--border); color: var(--muted); }
 
 /* ---------- 11. Forms ---------- */
 .field { margin-bottom: 1rem; }

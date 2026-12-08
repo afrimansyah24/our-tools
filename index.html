@@ -78,11 +78,14 @@
   <!-- Root aplikasi -->
   <div id="app"></div>
 
-  <!-- Pustaka pemindai & barcode (CDN, di-cache service worker) -->
-  <script src="https://cdn.jsdelivr.net/npm/html5-qrcode@2.3.8/html5-qrcode.min.js"
-          crossorigin="anonymous" referrerpolicy="no-referrer"></script>
-  <script src="https://cdn.jsdelivr.net/npm/jsbarcode@3.11.6/dist/JsBarcode.all.min.js"
-          crossorigin="anonymous" referrerpolicy="no-referrer"></script>
+  <!--
+    Pustaka pihak ketiga TIDAK dimuat di sini.
+    html5-qrcode (±300 KB) dan JsBarcode (±50 KB) baru diunduh saat benar-benar
+    dibutuhkan (membuka pemindai / mencetak label). Dulu keduanya memblokir
+    render halaman sehingga menu Manajemen terasa lambat dibuka.
+    Lihat js/loader.js → Loader.ensure().
+  -->
+  <script src="js/loader.js"></script>
 
   <!-- Aplikasi -->
   <script src="js/config.js"></script>

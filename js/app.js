@@ -54,6 +54,7 @@
     viewHandle: null,
     sidebarOpen: false,
     overdueCount: 0,
+    lastOverdueFetch: 0,
     shellBound: false
   };
 
@@ -336,7 +337,9 @@
       state.viewHandle = handle || null;
     }
 
-    refreshOverdueBadge();
+    /* Badge overdue disegarkan oleh view setelah datanya siap — view
+       memanggil App.setOverdue(n). Di sini cukup pakai angka terakhir. */
+    updateNav();
   }
 
   /* ======================================================================
@@ -386,10 +389,34 @@
     var key = routeFromHash();
     renderShell();
     navigate(key);
+
+    /* Muat pustaka barcode di latar saat idle — supaya cetak label
+       berikutnya langsung tajam, tanpa menambah waktu buka halaman. */
+    if (window.Loader && window.Loader.prefetch) {
+      setTimeout(function () { window.Loader.prefetch(); }, 1500);
+    }
   }
 
-  function refreshOverdueBadge() {
+  /**
+   * Segarkan angka overdue di sidebar.
+   * Hanya memanggil server bila tidak ada data segar dari view — dashboard
+   * sudah mengirim statistik sekaligus, jadi request tambahan tidak perlu.
+   * @param {number} [nilai] angka overdue yang sudah diketahui
+   */
+  function refreshOverdueBadge(nilai) {
     if (!API.token()) return;
+
+    if (typeof nilai === 'number') {
+      state.overdueCount = nilai;
+      updateNav();
+      return;
+    }
+
+    /* hindari request berulang dalam 30 detik */
+    var sekarang = Date.now();
+    if (state.lastOverdueFetch && sekarang - state.lastOverdueFetch < 30000) return;
+    state.lastOverdueFetch = sekarang;
+
     API.stats()
       .then(function (d) {
         state.overdueCount = (d.stats && d.stats.overdue) || 0;
@@ -492,7 +519,7 @@
     startApp: startApp,
     doLogout: doLogout,
     route: function () { return state.route; },
-    setOverdue: function (n) { state.overdueCount = n; updateNav(); },
+    setOverdue: function (n) { refreshOverdueBadge(typeof n === 'number' ? n : undefined); },
     showHelp: showHelp
   };
 

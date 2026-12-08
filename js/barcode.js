@@ -84,6 +84,8 @@
 
   /**
    * Render barcode ke dalam container.
+   * Memakai JsBarcode bila ada; kalau belum dimuat, gambar dengan encoder
+   * cadangan lalu render ulang otomatis begitu JsBarcode siap.
    * @param {HTMLElement|string} target  elemen atau selector
    * @param {string} text
    * @param {object} opts { height, displayValue, fontSize, moduleWidth }
@@ -128,7 +130,7 @@
       }
     }
 
-    /* Cadangan */
+    /* Cadangan: encoder bawaan, tampil seketika */
     node.innerHTML = svgFallback(kode, { height: tinggi, moduleWidth: opts.moduleWidth || 2 });
     if (tampilkanTeks) {
       var cap = document.createElement('div');
@@ -136,6 +138,30 @@
       cap.textContent = kode;
       node.appendChild(cap);
     }
+
+    /* Tingkatkan ke JsBarcode saat pustaka selesai diunduh */
+    if (window.Loader && !node.dataset.upgraded) {
+      node.dataset.upgraded = '1';
+      window.Loader.barcode()
+        .then(function () {
+          if (!node.isConnected) return;
+          node.innerHTML = '';
+          try {
+            var svg2 = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+            node.appendChild(svg2);
+            JsBarcode(svg2, kode, {
+              format: 'CODE128', height: tinggi, displayValue: tampilkanTeks,
+              font: 'Inter, sans-serif', fontSize: opts.fontSize || 13,
+              fontOptions: '600', textMargin: 4,
+              margin: opts.margin === undefined ? 6 : opts.margin,
+              lineColor: '#0b1c30', background: '#ffffff',
+              width: opts.moduleWidth || 2
+            });
+          } catch (e) { /* biarkan versi cadangan */ }
+        })
+        .catch(function () { /* tetap pakai cadangan */ });
+    }
+
     return true;
   }
 
@@ -400,6 +426,20 @@
       return;
     }
 
+    /* Pastikan JsBarcode sudah ada sebelum jendela cetak dibuka,
+       supaya label langsung tergambar tajam tanpa menunggu unduhan. */
+    if (window.Loader && typeof JsBarcode === 'undefined') {
+      U.toast.info('Menyiapkan barcode…', 'Mohon tunggu');
+      window.Loader.barcode()
+        .then(function () { cetakSekarang(items, opts); })
+        .catch(function () { cetakSekarang(items, opts); });  // tetap jalan dgn cadangan
+      return;
+    }
+
+    cetakSekarang(items, opts);
+  }
+
+  function cetakSekarang(items, opts) {
     var o = normalOpsi(opts);
     var m = metrik(o);
     var p = presetById(o.labelSize);
