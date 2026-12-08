@@ -170,6 +170,22 @@
     return pad2(d.getDate()) + ' ' + BULAN[d.getMonth()] + ' ' + d.getFullYear();
   }
 
+  /** 07 Des 2026 · 17:00 WIB (jika ada jam di string estimasi) */
+  function fmtTanggalWaktu(s) {
+    if (!s) return '-';
+    var tgl = fmtTanggal(s);
+    var m = String(s).match(/(?:T|\s)(\d{2}):(\d{2})/);
+    if (!m) return tgl;
+    return tgl + ' · ' + m[1] + ':' + m[2] + ' WIB';
+  }
+
+  function gabungTanggalJam(tanggalIso, jamHm) {
+    if (!tanggalIso) return '';
+    var jam = String(jamHm || '17:00').trim();
+    if (!/^\d{2}:\d{2}$/.test(jam)) jam = '17:00';
+    return tanggalIso + ' ' + jam;
+  }
+
   /** Senin, 7 Desember 2026 */
   function fmtTanggalLengkap(s) {
     var d = parseDate(s);
@@ -551,6 +567,8 @@
     parseDate: parseDate,
     isoDate: isoDate,
     fmtTanggal: fmtTanggal,
+    fmtTanggalWaktu: fmtTanggalWaktu,
+    gabungTanggalJam: gabungTanggalJam,
     fmtTanggalLengkap: fmtTanggalLengkap,
     fmtSekarang: fmtSekarang,
     fmtJam: fmtJam,

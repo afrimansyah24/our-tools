@@ -227,7 +227,7 @@
       '<div class="setting-row">' +
         '<div class="setting-text">' +
           '<div class="setting-title">Aktifkan pengingat otomatis</div>' +
-          '<div class="setting-sub">Pengingat dikirim setiap pagi oleh trigger harian Apps Script.</div>' +
+          '<div class="setting-sub">Pengingat berjalan otomatis lewat trigger Apps Script (per jam).</div>' +
         '</div>' +
         '<div class="setting-control">' +
           '<label class="switch">' +
@@ -240,13 +240,38 @@
       '<div class="setting-row">' +
         '<div class="setting-text">' +
           '<div class="setting-title">Kirim pengingat sebelum jatuh tempo</div>' +
-          '<div class="setting-sub">Email dikirim H-<em>n</em> sebelum estimasi pengembalian. ' +
-            'Alat yang sudah terlambat selalu diingatkan.</div>' +
+          '<div class="setting-sub">Email dikirim H-<em>n</em> sebelum estimasi pengembalian (harian).</div>' +
         '</div>' +
         '<div class="setting-control">' +
           '<input class="input" id="rem-hari" type="number" min="0" max="14" ' +
             'value="' + Number(s.reminderHariSebelum || 1) + '" ' +
             'style="width:88px;text-align:center;">' +
+        '</div>' +
+      '</div>' +
+
+      '<div class="setting-row">' +
+        '<div class="setting-text">' +
+          '<div class="setting-title">Pengingat overdue — tunggu setelah jatuh tempo</div>' +
+          '<div class="setting-sub">Kirim email terlambat setelah estimasi + jam ini (bukan hanya pagi).</div>' +
+        '</div>' +
+        '<div class="setting-control">' +
+          '<input class="input" id="rem-jam-overdue" type="number" min="0" max="168" ' +
+            'value="' + Number(s.reminderJamOverdue || 0) + '" ' +
+            'style="width:88px;text-align:center;">' +
+          '<span class="b-sm muted" style="margin-left:6px;">jam</span>' +
+        '</div>' +
+      '</div>' +
+
+      '<div class="setting-row">' +
+        '<div class="setting-text">' +
+          '<div class="setting-title">Interval pengingat overdue berikutnya</div>' +
+          '<div class="setting-sub">Pengulangan email terlambat setiap N jam.</div>' +
+        '</div>' +
+        '<div class="setting-control">' +
+          '<input class="input" id="rem-interval" type="number" min="1" max="168" ' +
+            'value="' + Number(s.reminderIntervalJam || 24) + '" ' +
+            'style="width:88px;text-align:center;">' +
+          '<span class="b-sm muted" style="margin-left:6px;">jam</span>' +
         '</div>' +
       '</div>' +
 
@@ -274,11 +299,11 @@
 
       '<div class="setting-row">' +
         '<div class="setting-text">' +
-          '<div class="setting-title">Status trigger harian</div>' +
+          '<div class="setting-title">Status trigger pengingat</div>' +
           '<div class="setting-sub">' +
             (s.triggerAktif
-              ? 'Trigger aktif — pengingat berjalan otomatis setiap hari.'
-              : 'Trigger belum terpasang. Jalankan fungsi setup() di editor Apps Script.') +
+              ? 'Trigger aktif — pengecekan pengingat berjalan otomatis setiap jam.'
+              : 'Trigger belum terpasang. Jalankan fungsi setup() atau pasangTrigger() di editor Apps Script.') +
           '</div>' +
         '</div>' +
         '<div class="setting-control">' +
@@ -369,6 +394,8 @@
     var payload = {
       reminderAktif: U.$('#rem-aktif', st.root).checked,
       reminderHariSebelum: Number(U.$('#rem-hari', st.root).value || 1),
+      reminderJamOverdue: Number(U.$('#rem-jam-overdue', st.root).value || 0),
+      reminderIntervalJam: Number(U.$('#rem-interval', st.root).value || 24),
       emailPIC: U.$('#rem-email', st.root).value.trim(),
       namaGudang: U.$('#rem-nama', st.root).value.trim()
     };
@@ -376,6 +403,16 @@
     if (isNaN(payload.reminderHariSebelum) || payload.reminderHariSebelum < 0 ||
         payload.reminderHariSebelum > 14) {
       U.toast.warning('Pengingat H- harus antara 0 dan 14 hari.');
+      return;
+    }
+    if (isNaN(payload.reminderJamOverdue) || payload.reminderJamOverdue < 0 ||
+        payload.reminderJamOverdue > 168) {
+      U.toast.warning('Tunggu overdue harus antara 0 dan 168 jam.');
+      return;
+    }
+    if (isNaN(payload.reminderIntervalJam) || payload.reminderIntervalJam < 1 ||
+        payload.reminderIntervalJam > 168) {
+      U.toast.warning('Interval pengingat harus antara 1 dan 168 jam.');
       return;
     }
 

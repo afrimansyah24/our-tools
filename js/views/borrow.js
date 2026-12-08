@@ -367,7 +367,7 @@
             '<span class="v">' + U.esc(U.fmtTanggal(loan.tanggalPinjam)) + '</span></div>' +
           '<div class="info-row"><span class="k">Estimasi Kembali</span>' +
             '<span class="v" style="color:' + (loan.overdue ? 'var(--overdue-text)' : 'inherit') + '">' +
-              U.esc(U.fmtTanggal(loan.estimasiKembali)) +
+              U.esc(U.fmtTanggalWaktu(loan.estimasiKembali)) +
               (loan.overdue ? ' (terlambat ' + loan.hariTerlambat + ' hari)' : '') + '</span></div>' +
         '</div>' +
 
@@ -500,6 +500,7 @@
     var subs = t.subItems || [];
     var hariIni = U.isoDate();
     var estimasi = U.tambahHari(hariIni, 3);
+    var jamDefault = '17:00';
 
     body.innerHTML =
       /* --- info alat --- */
@@ -556,6 +557,11 @@
         '<div class="field">' +
           '<label class="field-label" for="tgl-kembali">Estimasi Tanggal Pengembalian <span class="req">*</span></label>' +
           '<input class="input" id="tgl-kembali" type="date" value="' + estimasi + '" min="' + hariIni + '">' +
+        '</div>' +
+        '<div class="field">' +
+          '<label class="field-label" for="jam-kembali">Jam Estimasi Pengembalian <span class="req">*</span></label>' +
+          '<input class="input" id="jam-kembali" type="time" value="' + jamDefault + '" step="60">' +
+          '<div class="input-note">Batas waktu lengkap dipakai untuk status overdue &amp; email pengingat.</div>' +
         '</div>' +
       '</div>' +
 
@@ -699,6 +705,8 @@
 
     var tglPinjam = U.$('#tgl-pinjam', st.root).value;
     var tglKembali = U.$('#tgl-kembali', st.root).value;
+    var jamKembali = U.$('#jam-kembali', st.root).value || '17:00';
+    var estimasiKembali = U.gabungTanggalJam(tglKembali, jamKembali);
     var catatan = U.$('#catatan', st.root).value.trim();
 
     if (!tglPinjam) { U.toast.warning('Tanggal peminjaman wajib diisi.'); return; }
@@ -707,9 +715,22 @@
       U.$('#tgl-kembali', st.root).focus();
       return;
     }
+    if (!jamKembali) {
+      U.toast.warning('Jam estimasi pengembalian wajib diisi.');
+      U.$('#jam-kembali', st.root).focus();
+      return;
+    }
     if (tglKembali < tglPinjam) {
       U.toast.warning('Estimasi pengembalian tidak boleh sebelum tanggal pinjam.');
       return;
+    }
+    if (tglKembali === tglPinjam) {
+      var pinjamDt = new Date(tglPinjam + 'T00:00:00');
+      var estDt = new Date(String(estimasiKembali).replace(' ', 'T') + ':00');
+      if (!isNaN(estDt.getTime()) && estDt.getTime() < pinjamDt.getTime()) {
+        U.toast.warning('Jam pengembalian tidak boleh lebih awal dari hari pinjam.');
+        return;
+      }
     }
 
     var btn = U.$('[data-act="simpan"]', st.root);
@@ -724,7 +745,7 @@
       title: 'Simpan peminjaman?',
       message: st.karyawan.nama + ' (' + st.karyawan.badgeId + ') akan meminjam ' +
         st.tool.nama + ' — ' + jumlah + ' unit, dengan estimasi kembali ' +
-        U.fmtTanggal(tglKembali) + '. Email konfirmasi akan dikirim ke ' + st.karyawan.email + '.',
+        U.fmtTanggalWaktu(estimasiKembali) + '. Email konfirmasi akan dikirim ke ' + st.karyawan.email + '.',
       confirmText: 'Ya, simpan',
       cancelText: 'Periksa lagi',
       glyph: 'send',
@@ -739,7 +760,7 @@
         kodeRegister: st.tool.kodeRegister,
         karyawanId: st.karyawan.id,
         tanggalPinjam: tglPinjam,
-        estimasiKembali: tglKembali,
+        estimasiKembali: estimasiKembali,
         catatan: catatan,
         mode: modeRadio ? modeRadio.value : 'all'
       };
@@ -753,7 +774,7 @@
         .then(function (d) {
           st.busy = false;
           U.setBusy(btn, false);
-          tampilkanSukses(d, st.tool, st.karyawan, tglKembali);
+          tampilkanSukses(d, st.tool, st.karyawan, estimasiKembali);
           resetSetelahSimpan();
         })
         .catch(function (err) {
@@ -799,7 +820,7 @@
         '<div class="modal-alert is-info mb-md">' + ICON('check-circle', 18) +
           '<div><strong>' + U.esc(karyawan.nama) + '</strong> tercatat meminjam ' +
           '<strong>' + jumlah + ' unit</strong>. Batas pengembalian ' +
-          '<strong>' + U.esc(U.fmtTanggal(estimasi)) + '</strong>.</div>' +
+          '<strong>' + U.esc(U.fmtTanggalWaktu(estimasi)) + '</strong>.</div>' +
         '</div>' +
 
         '<div class="info-list">' +
@@ -810,7 +831,7 @@
           '<div class="info-row"><span class="k">Perusahaan / Crew</span>' +
             '<span class="v">' + U.esc(karyawan.perusahaan + ' · ' + karyawan.crew) + '</span></div>' +
           '<div class="info-row"><span class="k">Estimasi Kembali</span>' +
-            '<span class="v">' + U.esc(U.fmtTanggal(estimasi)) + '</span></div>' +
+            '<span class="v">' + U.esc(U.fmtTanggalWaktu(estimasi)) + '</span></div>' +
           '<div class="info-row"><span class="k">Email Konfirmasi</span>' +
             '<span class="v" style="color:' + (emailOk ? 'var(--available-text)' : 'var(--borrowed-text)') + '">' +
               (emailOk ? 'Terkirim ke ' + U.esc(karyawan.email)
@@ -896,7 +917,7 @@
           '<div class="loan-item-name">' + U.esc(l.namaAlat) + '</div>' +
           '<div class="loan-item-sub">' + U.esc(l.namaPeminjam) + ' · ' +
             U.esc(l.perusahaan) + ' · ' + U.esc(l.crew) + '</div>' +
-          '<div class="loan-item-sub">Kembali: ' + U.esc(U.fmtTanggal(l.estimasiKembali)) + '</div>' +
+          '<div class="loan-item-sub">Kembali: ' + U.esc(U.fmtTanggalWaktu(l.estimasiKembali)) + '</div>' +
         '</div>' +
       '</div>';
     }).join('') + '</div>';

@@ -14,7 +14,7 @@
  * ============================================================================
  */
 
-var VERSION = 'ourtools-v1.1.0';
+var VERSION = 'ourtools-v1.2.1';
 var SHELL_CACHE = VERSION + '-shell';
 var CDN_CACHE = VERSION + '-cdn';
 

@@ -193,7 +193,7 @@
 
         var tool = d.tool;
         if (st.scanner) st.scanner.flashSuccess(tool.kodeRegister);
-        validasiAlat(tool);
+        validasiAlat(tool, true);
       })
       .catch(function (err) {
         U.setBusy(btn, false);
@@ -208,7 +208,7 @@
       });
   }
 
-  function validasiAlat(tool) {
+  function validasiAlat(tool, tampilkanPopup) {
     if (tool.status === 'Available') {
       U.modal({
         title: 'Alat Belum Dipinjam',
@@ -230,7 +230,98 @@
       return;
     }
 
+    if (tampilkanPopup !== false) {
+      tampilkanHasilScan(tool);
+      return;
+    }
     pilihAlat(tool);
+  }
+
+  /* Popup detail alat sebelum form pengembalian (mirip alur peminjaman). */
+  function tampilkanHasilScan(tool) {
+    if (!tool) return;
+
+    var badge = U.badgeStatus(tool.status);
+    var loan = tool.loan || {};
+    var overdue = loan.overdue;
+    var foto = tool.fotoUrl
+      ? '<img src="' + U.esc(tool.fotoUrl) + '" alt="' + U.esc(tool.nama) + '">'
+      : '<div class="tool-thumb-placeholder">' + ICON('tools', 26) + '</div>';
+
+    var estimasiTeks = U.fmtTanggalWaktu(loan.estimasiKembali) +
+      (overdue ? ' (terlambat ' + loan.hariTerlambat + ' hari)' : '');
+
+    var isi =
+      '<div class="scan-title-row">' +
+        '<div class="scan-found-glyph' + (overdue ? ' is-warn' : '') + '">' +
+          ICON(overdue ? 'warning' : 'check-circle', 22) + '</div>' +
+        '<div>' +
+          '<div class="scan-found-label">Barang berhasil ditemukan</div>' +
+          '<div class="scan-found-sub">Siap diproses pengembalian</div>' +
+        '</div>' +
+      '</div>' +
+
+      '<div class="picked-tool mb-md">' +
+        '<div class="picked-thumb">' + foto + '</div>' +
+        '<div class="picked-body">' +
+          '<div class="flex items-center gap-sm" style="margin-bottom:2px;">' +
+            '<span class="badge ' + badge.cls + '"><span class="dot"></span>' +
+              U.esc(badge.label) + '</span>' +
+            (tool.kategori ? '<span class="b-sm muted">' + U.esc(tool.kategori) + '</span>' : '') +
+          '</div>' +
+          '<div class="picked-name">' + U.esc(tool.nama) + '</div>' +
+          '<div class="picked-reg">Nomor Register: <strong>' +
+            U.esc(tool.kodeRegister) + '</strong></div>' +
+        '</div>' +
+      '</div>' +
+
+      '<div class="info-list">' +
+        '<div class="info-row"><span class="k">Nama Peminjam</span>' +
+          '<span class="v">' + U.esc(loan.namaPeminjam || '—') + '</span></div>' +
+        '<div class="info-row"><span class="k">ID Badge</span>' +
+          '<span class="v mono">' + U.esc(loan.badgeId || '—') + '</span></div>' +
+        '<div class="info-row"><span class="k">Perusahaan / Crew</span>' +
+          '<span class="v">' + U.esc((loan.perusahaan || '—') + ' · ' + (loan.crew || '—')) +
+          '</span></div>' +
+        '<div class="info-row"><span class="k">Tanggal Pinjam</span>' +
+          '<span class="v">' + U.esc(U.fmtTanggal(loan.tanggalPinjam)) + '</span></div>' +
+        '<div class="info-row"><span class="k">Estimasi Kembali</span>' +
+          '<span class="v" style="color:' + (overdue ? 'var(--overdue-text)' : 'inherit') + '">' +
+            U.esc(estimasiTeks) + '</span></div>' +
+        (tool.lokasi
+          ? '<div class="info-row"><span class="k">Lokasi Gudang</span>' +
+              '<span class="v">' + U.esc(tool.lokasi) + '</span></div>'
+          : '') +
+      '</div>' +
+
+      (overdue
+        ? '<div class="modal-alert is-overdue mt-md">' + ICON('warning', 18) +
+            '<div>Pengembalian <strong>terlambat</strong> dari batas waktu yang tercatat.</div></div>'
+        : '');
+
+    U.modal({
+      title: 'Detail Alat Pengembalian',
+      subtitle: tool.kodeRegister + ' · ' + tool.nama,
+      glyph: 'return',
+      glyphTone: overdue ? 'warning' : 'success',
+      bodyHtml: isi,
+      footerHtml:
+        '<button type="button" class="btn btn-secondary" data-act="kembali">' +
+          ICON('arrow-back', 17) + '<span>Kembali</span></button>' +
+        '<button type="button" class="btn btn-primary" data-act="lanjut">' +
+          ICON('arrowRight', 17) + '<span>Lanjutkan Pengembalian</span></button>',
+      onMount: function (body, api) {
+        U.$('[data-act="kembali"]', api.root).addEventListener('click', function () {
+          api.close();
+          var input = U.$('#kode-input', st.root);
+          if (input) input.focus();
+        });
+        U.$('[data-act="lanjut"]', api.root).addEventListener('click', function () {
+          api.close();
+          pilihAlat(tool);
+        });
+      }
+    });
   }
 
   function pilihDariKandidat(kandidat) {
@@ -337,7 +428,7 @@
             '<div class="v">' + U.esc(U.fmtTanggal(loan.tanggalPinjam)) + '</div></div>' +
           '<div class="readonly-item"><div class="k">Estimasi Kembali</div>' +
             '<div class="v" style="color:' + (overdue ? 'var(--overdue-text)' : 'inherit') + '">' +
-              U.esc(U.fmtTanggal(loan.estimasiKembali)) + '</div></div>' +
+              U.esc(U.fmtTanggalWaktu(loan.estimasiKembali)) + '</div></div>' +
           '<div class="readonly-item"><div class="k">Status</div>' +
             '<div class="v">' + U.badgeHtml(t.status) + '</div></div>' +
         '</div>' +
@@ -675,7 +766,7 @@
           '<div class="loan-item-name">' + U.esc(l.namaAlat) + '</div>' +
           '<div class="loan-item-sub">' + U.esc(l.namaPeminjam) + ' · ' +
             U.esc(l.perusahaan) + ' · ' + U.esc(l.crew) + '</div>' +
-          '<div class="loan-item-sub">Kembali: ' + U.esc(U.fmtTanggal(l.estimasiKembali)) + '</div>' +
+          '<div class="loan-item-sub">Kembali: ' + U.esc(U.fmtTanggalWaktu(l.estimasiKembali)) + '</div>' +
         '</div>' + ICON('chevronLeft', 18) +
       '</button>';
     }).join('') + '</div>';
