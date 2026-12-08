@@ -68,7 +68,7 @@
     /* ---------------- DOM ---------------- */
     container.innerHTML =
       '<div id="' + readerId + '" style="width:100%;height:100%;"></div>' +
-      '<div class="scanner-guide"></div>' +
+      '<div class="scanner-guide"><span></span></div>' +
       '<div class="scanner-laser"></div>' +
 
       /* kontrol kamera */
@@ -98,6 +98,16 @@
     var statusEl = container.querySelector('.scanner-status-text');
     var laserEl = container.querySelector('.scanner-laser');
     var toolsEl = container.querySelector('#' + readerId + '-tools');
+
+    /* Tombol "Foto & Baca" dipasang SEGERA — tidak menunggu kamera siap,
+       supaya tidak ada klik yang terlewat pada detik-detik pertama. */
+    var snapEl = container.querySelector('#' + readerId + '-snap');
+    if (snapEl) {
+      snapEl.addEventListener('click', function (e) {
+        e.preventDefault();
+        jepretDanBaca();
+      });
+    }
 
     function setStatus(text) {
       if (statusEl) statusEl.textContent = text;
@@ -225,10 +235,6 @@
     function pasangKontrol() {
       if (!toolsEl) return;
 
-      /* tombol Foto & Baca selalu tersedia */
-      var snap = container.querySelector('#' + readerId + '-snap');
-      if (snap) snap.addEventListener('click', jepretDanBaca);
-
       toolsEl.addEventListener('click', function (e) {
         var btn = e.target.closest('[data-tool]');
         if (!btn) return;
@@ -300,8 +306,17 @@
       var config = {
         fps: 20,
 
-        /* TANPA qrbox → SELURUH frame kamera dipindai.
-           Barcode tidak perlu diposisikan pas di kotak. */
+        /* KOTAK PINDAI dikembalikan: area yang diproses dibatasi kotak
+           di tengah. Ini terbukti paling akurat untuk stiker barcode alat
+           karena ZXing bisa memakai resolusi lebih padat pada area kecil
+           dan tidak "tertipu" objek lain di sekelilingnya.
+           Bila tetap gagal, tombol "Foto & Baca" memakai frame penuh. */
+        qrbox: function (vw, vh) {
+          var min = Math.min(vw, vh);
+          var w = Math.round(min * 0.86);
+          return { width: w, height: Math.max(90, Math.round(w * 0.42)) };
+        },
+
         disableFlip: true,
 
         supportedScanTypes: [Html5QrcodeScanType.SCAN_TYPE_CAMERA],
