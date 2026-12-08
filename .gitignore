@@ -20,3 +20,6 @@ npm-debug.log*
 .env
 .env.local
 *.pem
+
+# workflow Actions tidak dipakai (Pages aktif lewat branch)
+.github/
