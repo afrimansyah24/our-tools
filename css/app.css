@@ -1270,32 +1270,42 @@ input[type='date']::-webkit-calendar-picker-indicator:hover { opacity: 1; }
   object-fit: cover;
   display: block;
 }
+/* video jalur BarcodeDetector native */
+.scanner-viewport .scanner-video {
+  position: absolute;
+  inset: 0;
+  width: 100% !important;
+  height: 100% !important;
+  object-fit: cover;
+  background: #0b1220;
+}
 /* html5-qrcode menyisipkan elemen internal */
 .scanner-viewport #qr-reader { width: 100%; height: 100%; border: none !important; }
 .scanner-viewport #qr-reader__scan_region { background: transparent !important; }
 .scanner-viewport #qr-reader__scan_region img { display: none !important; }
 .scanner-viewport #qr-reader__dashboard { display: none !important; }
 
-.scanner-frame {
+/* Sudut panduan tipis — HANYA penanda visual.
+   Area yang dipindai adalah SELURUH kotak kamera, jadi barcode tidak
+   perlu diposisikan pas di dalamnya. */
+.scanner-guide {
   position: absolute;
-  inset: 14% 12%;
+  inset: 6%;
   pointer-events: none;
+  border-radius: 14px;
+  box-shadow: inset 0 0 0 1.5px rgba(96, 165, 250, 0.35);
 }
-.scanner-frame::before,
-.scanner-frame::after,
-.scanner-frame > span::before,
-.scanner-frame > span::after {
+.scanner-guide::before,
+.scanner-guide::after {
   content: '';
   position: absolute;
-  width: 34px;
-  height: 34px;
-  border: 3px solid var(--primary);
+  width: 26px;
+  height: 26px;
+  border: 2.5px solid rgba(96, 165, 250, 0.85);
   border-radius: 3px;
 }
-.scanner-frame::before { top: 0; left: 0; border-right: none; border-bottom: none; }
-.scanner-frame::after { top: 0; right: 0; border-left: none; border-bottom: none; }
-.scanner-frame > span::before { bottom: 0; left: 0; border-right: none; border-top: none; }
-.scanner-frame > span::after { bottom: 0; right: 0; border-left: none; border-top: none; }
+.scanner-guide::before { top: -1px; left: -1px; border-right: none; border-bottom: none; }
+.scanner-guide::after { bottom: -1px; right: -1px; border-left: none; border-top: none; }
 
 .scanner-laser {
   position: absolute;
