@@ -990,6 +990,13 @@
         '</div>' +
       '</div>' +
 
+      (tool
+        ? ''
+        : '<div class="modal-alert is-info mb-md">' + ICON('barcode', 18) +
+            '<div>Nomor register &amp; barcode alat baru otomatis <strong>hanya angka</strong> ' +
+            '(contoh <span class="mono">2026000001</span>) agar barcode lebih ringkas dan ' +
+            'lebih cepat terbaca. Label lama <span class="mono">OT-…</span> tetap valid.</div></div>') +
+
       '<div class="field">' +
         '<label class="field-label" for="alat-foto">Foto Alat ' +
           (tool ? '' : '<span class="req">*</span>') + '</label>' +

@@ -339,8 +339,10 @@
       var kode = n.getAttribute('data-kode') || '';
       if (!kode) return;
 
-      /* CODE128: 11 modul per karakter + 46 modul overhead (start/check/stop) */
-      var modul = 11 * kode.length + 46;
+      /* Angka genap → CODE128 Code Set C (~6 modul per 2 digit); selain itu ~11 modul/karakter */
+      var modul = (/^\d+$/.test(kode) && kode.length % 2 === 0)
+        ? 6 * (kode.length / 2) + 46
+        : 11 * kode.length + 46;
       var mw = 2;                               // lebar modul untuk ketajaman
       var margin = Math.round(mw * 10);         // quiet zone 10X, wajib untuk CODE128
       var tinggi = Math.round((modul * mw + margin * 2) / boxAspect);
