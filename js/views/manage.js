@@ -1184,6 +1184,14 @@
       subItems: subItems.map(function (s) { return { id: s.id || '', nama: s.nama }; })
     };
 
+    /* WAJIB: sertakan foto yang sudah dipilih. Tanpa ini backend menerima
+       foto kosong sehingga alat baru ditolak dengan pesan "Foto wajib
+       diunggah" padahal pengguna sudah mengunggahnya. */
+    if (fotoData && fotoData.dataUrl) {
+      payload.foto = fotoData.dataUrl;
+      payload.fotoMime = 'image/jpeg';
+    }
+
     /* Cegah simpan ganda: klik beruntun atau Enter dua kali bisa membuat
        dua baris alat kembar karena request pertama belum selesai. */
     if (h._menyimpan) return;
