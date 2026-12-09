@@ -19,7 +19,12 @@
     stats: null,
     loading: false,
     root: null,
-    searchTimer: null
+    searchTimer: null,
+    /* Penjaga simpan ganda di tingkat modul (bukan properti modal).
+       Sebelumnya penjaga menempel di objek modal; ternyata objek itu bisa
+       berbeda antar klik sehingga penjaga tidak pernah aktif dan tiga klik
+       cepat menghasilkan tiga alat kembar. */
+    menyimpanAlat: false
   };
 
   /* ======================================================================
@@ -915,6 +920,11 @@
     var subItems = [];
     var existing = null;
 
+    /* ID unik untuk SATU pengisian form. Dikirim ke backend supaya request
+       yang terkirim berulang (klik ganda / GAS mengulang eksekusi) tidak
+       menghasilkan alat kembar — backend mengembalikan alat yang sama. */
+    var requestId = 'REQ' + Date.now().toString(36) + Math.random().toString(36).substring(2, 8);
+
     var h = U.modal({
       title: edit ? 'Ubah Data Alat' : 'Tambah Alat Baru',
       subtitle: edit ? 'Perbarui informasi unit dan isi paket' : 'Daftarkan peralatan baru ke gudang',
@@ -953,7 +963,7 @@
     U.$('[data-act="batal"]', h.root).addEventListener('click', function () { h.close(); });
 
     U.$('[data-act="simpan"]', h.root).addEventListener('click', function () {
-      simpanAlat(h, edit, existing, fotoData, subItems, id);
+      simpanAlat(h, edit, existing, fotoData, subItems, id, requestId);
     });
   }
 
@@ -1155,7 +1165,7 @@
     }).join('');
   }
 
-  function simpanAlat(h, edit, existing, fotoData, subItems, id) {
+  function simpanAlat(h, edit, existing, fotoData, subItems, id, requestId) {
     var nama = U.$('#alat-nama', h.root).value.trim();
     var deskripsi = U.$('#alat-deskripsi', h.root).value.trim();
     var kategori = U.$('#alat-kategori', h.root).value.trim();
@@ -1192,12 +1202,18 @@
       payload.fotoMime = 'image/jpeg';
     }
 
-    /* Cegah simpan ganda: klik beruntun atau Enter dua kali bisa membuat
-       dua baris alat kembar karena request pertama belum selesai. */
-    if (h._menyimpan) return;
-    h._menyimpan = true;
+    /* Kunci idempoten: bila request ini terkirim ulang, backend tidak
+       membuat baris baru. Hanya untuk alat baru (bukan edit). */
+    if (requestId) payload.requestId = requestId;
+
+    /* Cegah simpan ganda. Penjaga disimpan di state modul, BUKAN di objek
+       modal — objek modal bisa berbeda antar klik sehingga penjaga di sana
+       tidak pernah aktif (bug: 3 klik cepat = 3 alat kembar). */
+    if (st.menyimpanAlat) return;
+    st.menyimpanAlat = true;
 
     var btn = U.$('[data-act="simpan"]', h.root);
+    if (btn) { btn.disabled = true; }
     U.setBusy(btn, true, 'Menyimpan…');
 
     /* Kirim SELALU id alat yang sedang diedit. Nilainya diambil dari
@@ -1209,8 +1225,9 @@
 
     API.saveTool(payload)
       .then(function (d) {
+        st.menyimpanAlat = false;
+        if (btn) { btn.disabled = false; }
         U.setBusy(btn, false);
-        h._menyimpan = false;
         h.close();
         U.toast.success(
           idEdit ? 'Data alat berhasil diperbarui.' :
@@ -1226,8 +1243,9 @@
         }
       })
       .catch(function (err) {
+        st.menyimpanAlat = false;
+        if (btn) { btn.disabled = false; }
         U.setBusy(btn, false);
-        h._menyimpan = false;
         U.toast.error(err.message || 'Gagal menyimpan alat.');
       });
   }
